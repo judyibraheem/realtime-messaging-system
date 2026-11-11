@@ -6,6 +6,8 @@
 class ConnectionManager:
 
     def __init__(self):
+        """
+        Manage online users and route messages between them."""
         self.online = {}
         self.protocol = {}
 
@@ -30,6 +32,8 @@ class ConnectionManager:
         })
 
     async def send_to(self, user, msg):
+        """
+        Send a message to a specific user."""
 
         if user not in self.online:
             return False
@@ -92,6 +96,8 @@ class ConnectionManager:
             await self.send_to(user, msg)
 
     async def disconnect(self, user):
+        """
+        Remove a user from the online list and broadcast their offline status."""
 
         if user not in self.online:
             return
