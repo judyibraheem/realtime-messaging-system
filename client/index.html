@@ -9,6 +9,7 @@
 
     <input id="username" placeholder="Your username">
     <button onclick="connect()">Connect</button>
+    <button onclick="disconnect()">Disconnect</button>
 
     <hr>
 
@@ -55,6 +56,11 @@ function connect() {
     }
 
         }
+
+function disconnect() {
+    SSEClient.disconnect();
+    console.log("Disconnected successfully");
+}
 
         async function sendMessage() {
             const to =

@@ -80,8 +80,8 @@ async def stream_messages(user: str):
                 }
 
         finally:
-            # Remove this connection when it closes.
-            if queues.get(user) is queue:
-                del queues[user]
+          if queues.get(user) is queue:
+            del queues[user]
+          print(f"{user} disconnected", flush=True)
 
     return EventSourceResponse(event_generator())
