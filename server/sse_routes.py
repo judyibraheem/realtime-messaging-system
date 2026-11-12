@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-router = APIRouter()
+router = APIRouter(tags=["SSE"])
 
 
 class ChatMessage(BaseModel):
@@ -37,7 +37,7 @@ async def send_message(
             detail="Invalid message"
         )
 
-    print(f"{x_user} -> {msg.to}: {msg.body}")
+    print(f"{x_user} -> {msg.to}: {msg.body}", flush=True)
 
     return {
         "ok": True,
