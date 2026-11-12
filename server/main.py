@@ -1,11 +1,16 @@
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from server.sse_routes import router
 
 app = FastAPI()
 
+# Register the SSE and POST endpoints first.
 app.include_router(router)
 
-@app.get("/")
-async def home():
-    return {"message": "Chat server is running"}
+# Serve the browser interface.
+app.mount(
+    "/",
+    StaticFiles(directory="client", html=True),
+    name="client"
+)

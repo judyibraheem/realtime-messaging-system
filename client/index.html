@@ -1,0 +1,53 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SSE Test</title>
+</head>
+<body>
+    <h2>Protocol B Test</h2>
+
+    <input id="username" placeholder="Your username">
+    <button onclick="connect()">Connect</button>
+
+    <hr>
+
+    <input id="recipient" placeholder="Recipient">
+    <input id="message" placeholder="Message">
+    <button onclick="sendMessage()">Send</button>
+
+    <h3>Received messages:</h3>
+    <div id="messages"></div>
+
+    <script src="/js/sse_client.js"></script>
+
+    <script>
+        function connect() {
+            const username =
+                document.getElementById("username").value;
+
+            SSEClient.connect(username, msg => {
+                const div = document.createElement("div");
+                div.textContent = JSON.stringify(msg);
+                document.getElementById("messages")
+                    .appendChild(div);
+            });
+        }
+
+        async function sendMessage() {
+            const to =
+                document.getElementById("recipient").value;
+
+            const body =
+                document.getElementById("message").value;
+
+            try {
+                await SSEClient.send(to, body);
+                console.log("Message sent!");
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+    </script>
+</body>
+</html>
