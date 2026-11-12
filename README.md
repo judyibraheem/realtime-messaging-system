@@ -1,104 +1,35 @@
-# realtime-messaging-system
+Real-Time Messaging System
 WhatsApp, WE'RE COMING FOR YOU! :P
-
-## Member 4 - Protocol and Chat Interface
-
-### Implemented Components
-
-- `docs/protocols.md`: Shared message protocol specification.
-- `server/protocol.py`: Python message validation and creation.
-- `client/js/protocol.js`: JavaScript message creation helpers.
-- `tests/test_protocol.py`: Automated Python protocol tests.
-- `client/index.html`: Chat application structure.
-- `client/css/styles.css`: Responsive interface styling.
-- `client/js/chat_view.js`: Separate conversation histories.
-- `client/js/ui.js`: Local interface interactions.
-
-### Protocol
-
-The application supports two communication methods:
-
-- WebSocket
-- HTTP POST with Server-Sent Events (SSE)
-
-Both methods use JSON messages with protocol version 1.
-
-The shared message types include:
-
-- HELLO
-- MSG
-- PRESENCE
-- ERROR
-
-See `docs/protocols.md` for the complete message formats.
-
-### Running Protocol Tests
-
-From the project root, run:
-
-```bash
-python -m unittest discover -s tests -p "test_protocol.py" -v
-```
-
-### Testing the Local Chat Interface
-
-1. Open `client/index.html` in a browser.
-2. Enter a username and click Connect.
-3. Enter a recipient username.
-4. Type a message and click Send or press Enter.
-5. Select another contact and send a different message.
-6. Switch between contacts to verify separate histories.
-
-### Current Limitations
-
-The local interface demonstration does not yet
-communicate with the Python server.
-
-The following require integration:
-
-- WebSocket message delivery
-- HTTP POST / SSE message delivery
-- Real online-user presence
-- Offline message synchronization
-- Server-side message history
-
-### Integration Interfaces
-
-The browser protocol helper provides:
-
-- `Protocol.makeHello(username)`
-- `Protocol.makeMsg(recipient, body)`
-- `Protocol.encode(message)`
-- `Protocol.decode(rawText)`
-- `Protocol.validUsername(username)`
-- `Protocol.validBody(body)`
-
-The chat view provides:
-
-- `ChatView.setCurrentUser(username)`
-- `ChatView.open(contact)`
-- `ChatView.addMessage(message)`
-- `ChatView.showError(reason)`
-
-Members 1 and 2 can use the protocol helpers
-to create and encode outgoing messages.
-
-Incoming MSG messages can be passed to
-`ChatView.addMessage(message)`.
-
-Error messages can be displayed using
-`ChatView.showError(reason)`.
-
-The networking code must be integrated with
-the interface controller before real messaging works.
-```
-
-
-# Member 3 – Connection Manager and Metrics
-
-- **ConnectionManager:** Maintains a shared record of online users and their active protocols (A or B), allowing both protocols to communicate through the same manager.
-- **Connecting and disconnecting:** When a user connects or disconnects, the manager updates its records and broadcasts a PRESENCE message to notify other users.
-- **Message routing:** The manager forwards messages to their intended recipients. If a recipient is offline or sending fails, it sends an ERROR message back to the sender.
-- **Metrics tracking:** The Metrics class records messages, incoming and outgoing bytes, errors, connections, and disconnections separately for each protocol where applicable.
-- **Live statistics:** The `/metrics` endpoint returns statistics such as online users, connections per protocol, messages per second, bytes per second, and server uptime. The dashboard fetches these values every second.
-
+Project overview
+- Client–server messaging application: multiple browser/phone clients connect to a Python FastAPI server on the same network.
+- Two application-layer communication options are planned: Protocol A — WebSocket and Protocol B — HTTP POST + Server-Sent Events (SSE).
+- Both protocols share versioned JSON message formats and a common connection manager, enabling eventual cross-protocol communication.
+- Current status: Protocol B has been integrated and tested with the browser UI. Protocol A and final mixed-protocol validation remain pending.
+Member 2 — HTTP POST + SSE (Protocol B)
+- Server: server/sse_routes.py implements POST /api/messages (client-to-server sending) and GET /api/stream?user=<username> (server-to-client SSE stream).
+- Client: client/js/sse_client.js uses fetch() for sending and EventSource for receiving MSG, PRESENCE, and ERROR events.
+- Settings/UI: client/js/settings.js provides username/protocol settings helpers; client/js/ui.js integrates the HTTP/SSE option with the chat screen.
+- Design: One asynchronous outgoing queue per SSE connection; the shared connection manager routes messages and broadcasts presence. Connection cleanup checks that the departing stream is still the active session.
+- Tests performed: Two-way messaging; four concurrent browser tabs; no observed duplicate messages; presence updates on connect/disconnect; offline-recipient feedback; EventSource reconnection after server restart.
+- Limit: Automatic stream reconnection does not itself recover messages missed while disconnected. WebSocket/SSE interoperability is pending Member 1's implementation.
+Member 3 — Connection Manager and Metrics
+- server/connection_manager.py tracks online users, their active senders, and their selected protocols.
+- Shared routing forwards messages to recipients; presence events announce connections and disconnections. Offline-recipient attempts produce an error response/notification.
+- server/metrics.py contains metrics-related implementation for message/byte counts, errors, and connection statistics. Verify endpoint registration and dashboard integration before claiming live metrics are available.
+- The manager is shared infrastructure for Protocol A and Protocol B; cross-protocol behavior still needs integration testing.
+Member 4 — Message Protocol and Chat Interface
+- Protocol specification: docs/protocols.md defines version 1 JSON message types (HELLO, MSG, PRESENCE, ERROR).
+- Validation/helpers: server/protocol.py, client/js/protocol.js, and tests/test_protocol.py provide message handling and protocol tests.
+- Interface: client/index.html, client/css/styles.css, client/js/chat_view.js, and client/js/ui.js provide a responsive chat screen and separate conversation histories.
+- Current integration: The interface supports real HTTP/SSE message exchange and online presence. WebSocket UI integration remains pending.
+Run and test
+1. Create/activate a Python virtual environment and install dependencies from requirements.txt (if present).
+2. From the repository root, start the FastAPI application, for example: python -m uvicorn server.main:app --reload (confirm the entry point in your branch).
+3. Open the server-served chat page (during M2 testing: http://127.0.0.1:8000/). Select HTTP/SSE, enter a username, and connect.
+4. Open additional browser tabs with different usernames to test messaging and presence.
+5. Run protocol unit tests: python -m unittest discover -s tests -p "test_protocol.py" -v.
+Pending before final submission
+- Implement and integrate Protocol A (WebSocket), then test A↔A, B↔B, and A↔B delivery.
+- Verify shared offline-message synchronization, if implemented by the responsible team members.
+- Confirm metrics endpoint/dashboard wiring; measure and compare the required performance metrics.
+- Prepare the three-page, bullet-point PDF design document covering IP-stack decisions, additional features, and measured comparisons. The PDF may be exported from the final README if it fits the required format.
