@@ -1,13 +1,22 @@
 
+import queue
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 import asyncio
 import json
 from sse_starlette.sse import EventSourceResponse
+from server.connection_manager import manager
 
 router = APIRouter(tags=["SSE"])
 # Temporary storage for connected users.
-# Later, Member 3's connection manager will replace this.
+class SSESender:
+    def __init__(self, queue):
+        self.queue = queue
+
+    async def send(self, msg):
+        await self.queue.put(msg)
+
 queues = {}
 
 class ChatMessage(BaseModel):
@@ -17,6 +26,7 @@ class ChatMessage(BaseModel):
     to: str
     body: str
     ts: int
+
 
 
 @router.post("/api/messages")
@@ -30,33 +40,19 @@ async def send_message(
             detail="Missing username"
         )
 
-    if msg.type != "MSG":
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid message type"
-        )
+    print(f"{x_user} -> {msg.to}: {msg.body}")
 
-    if msg.v != 1 or not 1 <= len(msg.body) <= 2000:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid message"
-        )
+    # Convert the Pydantic message into a dictionary.
+    message = msg.model_dump()
 
-    print(f"{x_user} -> {msg.to}: {msg.body}", flush=True)
+    # Add the sender's username.
+    message["from"] = x_user
 
-    if msg.to in queues:
-      await queues[msg.to].put({
-        "v": msg.v,
-        "type": msg.type,
-        "id": msg.id,
-        "from": x_user,
-        "to": msg.to,
-        "body": msg.body,
-        "ts": msg.ts
-    })
+    # Ask M3's manager to deliver the message.
+    delivered = await manager.route(message)
 
     return {
-        "ok": True,
+        "ok": delivered,
         "id": msg.id
     }
 
@@ -65,7 +61,9 @@ async def stream_messages(user: str):
 
     # Create a queue for this user.
     queue = asyncio.Queue()
-    queues[user] = queue
+    sender = SSESender(queue)
+
+    await manager.connect(user, sender, "sse")
 
     async def event_generator():
         try:
@@ -80,8 +78,8 @@ async def stream_messages(user: str):
                 }
 
         finally:
-          if queues.get(user) is queue:
-            del queues[user]
+          if manager.online.get(user) is sender:
+            await manager.disconnect(user)
           print(f"{user} disconnected", flush=True)
 
     return EventSourceResponse(event_generator())

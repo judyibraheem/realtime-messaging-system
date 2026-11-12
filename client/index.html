@@ -28,6 +28,13 @@
                 placeholder="Enter your username"
             >
 
+            <label for="protocol-select">Protocol:</label>
+
+<select id="protocol-select">
+    <option value="ws">WebSocket</option>
+    <option value="sse">HTTP / SSE</option>
+</select>
+
             <button id="connect-btn">Connect</button>
         </section>
 
@@ -38,14 +45,6 @@
                 <section id="settings-section">
                     <h3>Settings</h3>
 
-                    <label for="protocol-select">
-                        Protocol:
-                    </label>
-
-                    <select id="protocol-select">
-                        <option value="ws">WebSocket</option>
-                        <option value="sse">HTTP / SSE</option>
-                    </select>
                 </section>
 
                 <section id="contacts-section">
@@ -94,11 +93,11 @@
         </main>
 
     </div>
-
+    <script src="js/settings.js"></script>
+    <script src="js/sse_client.js"></script>
     <script src="js/protocol.js"></script>
     <script src="js/chat_view.js"></script>
     <script src="js/ui.js"></script>
 
->>>>>>> origin/Nour
 </body>
 </html>

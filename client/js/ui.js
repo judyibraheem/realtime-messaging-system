@@ -36,6 +36,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const contactsList =
         document.getElementById("online-users");
 
+    const protocolSelect =
+        document.getElementById("protocol-select");
+
     // Add a contact to the sidebar.
     function addContact(username) {
 
@@ -85,17 +88,38 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
+        const selectedProtocol = protocolSelect.value;
+
+        // For now, integrate HTTP/SSE only.
+        if (selectedProtocol !== "sse") {
+            alert("WebSocket integration is not ready yet. Select HTTP / SSE.");
+            return;
+        }
+
         ChatView.setCurrentUser(username);
+
+        SSEClient.connect(username, message => {
+            console.log("Received from server:", message);
+            if (message.type === "MSG") {
+        addContact(message.from);
+        ChatView.addMessage(message);
+    }
+        });
 
         loginSection.hidden = true;
         chatSection.hidden = false;
 
         status.textContent =
-            "Local demo - not connected to server";
+            "Connecting via HTTP/SSE...";
+
+        SSEClient.source.onopen = () => {
+            status.textContent = "Connected via HTTP/SSE";
+            console.log("SSE connection established!");
+        };
     });
 
     // Create and display a message locally.
-    function sendMessage() {
+    async function sendMessage() {
 
         if (!ChatView.currentUser) {
             alert("Please enter your username first.");
@@ -125,16 +149,43 @@ document.addEventListener("DOMContentLoaded", () => {
         ChatView.open(recipient);
 
         // Use Member 4's shared protocol helper.
-        const message = Protocol.makeMsg(recipient, body);
+                // Send the message through HTTP POST.
+        try {
+            sendButton.disabled = true;
 
-        // Mark this as a sent message.
-        message.from = ChatView.currentUser;
+            const result = await SSEClient.send(recipient, body);
+
+            if (!result.ok) {
+                alert("Message could not be delivered.");
+                return;
+            }
+
+            // Display the sent message locally.
+            const message = {
+                v: 1,
+                type: "MSG",
+                id: result.id,
+                from: ChatView.currentUser,
+                to: recipient,
+                body: body,
+                ts: Date.now()
+            };
+
+      
 
         // Store and display the message.
         ChatView.addMessage(message);
 
         messageInput.value = "";
         messageInput.focus();
+    }
+    catch (error) {
+            console.error("Sending failed:", error);
+            alert("Failed to send message.");
+
+        } finally {
+            sendButton.disabled = false;
+        }
     }
 
     sendButton.addEventListener("click", sendMessage);
