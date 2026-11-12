@@ -104,6 +104,10 @@ document.addEventListener("DOMContentLoaded", () => {
         addContact(message.from);
         ChatView.addMessage(message);
     }
+     if (message.type === "PRESENCE") {
+        if (message.online) {
+            addContact(message.user);
+        }}
         });
 
         loginSection.hidden = true;

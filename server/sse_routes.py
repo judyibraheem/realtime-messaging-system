@@ -65,6 +65,18 @@ async def stream_messages(user: str):
 
     await manager.connect(user, sender, "sse")
 
+
+# Tell the newly connected user who is already online.
+    for online_user in list(manager.online.keys()):
+      if online_user != user:
+        await sender.send({
+            "v": 1,
+            "type": "PRESENCE",
+            "user": online_user,
+            "online": True
+        })
+
+
     async def event_generator():
         try:
             while True:
