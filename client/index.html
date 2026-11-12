@@ -8,6 +8,13 @@
     <h2>Protocol B Test</h2>
 
     <input id="username" placeholder="Your username">
+
+<label for="protocol">Choose protocol:</label>
+<select id="protocol">
+    <option value="B">Protocol B - HTTP + SSE</option>
+    <option value="A">Protocol A - WebSocket</option>
+</select>
+
     <button onclick="connect()">Connect</button>
     <button onclick="disconnect()">Disconnect</button>
 
@@ -25,7 +32,51 @@
 
     <script>
         
+
 function connect() {
+    const username =
+        document.getElementById("username").value;
+
+    const protocol =
+        document.getElementById("protocol").value;
+
+    try {
+        ChatSettings.setUsername(username);
+        ChatSettings.setProtocol(protocol);
+
+        if (protocol === "B") {
+            SSEClient.connect(
+                ChatSettings.getUsername(),
+                msg => {
+                    const div = document.createElement("div");
+                    div.textContent = JSON.stringify(msg);
+
+                    document.getElementById("messages")
+                        .appendChild(div);
+                }
+            );
+
+            console.log("Using Protocol B: HTTP + SSE");
+
+        } else if (protocol === "A") {
+            alert(
+                "Protocol A will be available after WebSocket integration."
+            );
+            return;
+        }
+
+        console.log(
+            "Connected as:",
+            ChatSettings.getUsername(),
+            "using protocol:",
+            ChatSettings.getProtocol()
+        );
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
     const username =
         document.getElementById("username").value;
 
@@ -55,7 +106,7 @@ function connect() {
         alert(error.message);
     }
 
-        }
+        
 
 function disconnect() {
     SSEClient.disconnect();
