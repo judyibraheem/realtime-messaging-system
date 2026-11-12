@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Chat Server Dashboard</title>
+
+    <!-- Use M4's stylesheet -->
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+        .dashboard {
+            padding: 25px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;   /* space between cards */
+            margin-top: 25px;  /* space above the grid */
+        }
+
+        .metric-card {
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+        }
+
+        .metric-card h3 {
+            margin-top: 0; 
+        }
+
+        .metric-value {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        #status {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="dashboard">
+
+        <h1>Chat Server Dashboard</h1>
+
+        <p id="status">Connecting to server...</p>
+
+        <div class="dashboard-grid">
+
+            <div class="metric-card">
+                <h3>Online Users</h3>
+                <p class="metric-value" id="online-users">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Connections A</h3>
+                <p class="metric-value" id="connections-a">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Connections B</h3>
+                <p class="metric-value" id="connections-b">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Messages / Second</h3>
+                <p class="metric-value" id="messages-per-second">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Bytes / Second</h3>
+                <p class="metric-value" id="bytes-per-second">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Total Messages</h3>
+                <p class="metric-value" id="total-messages">0</p>
+            </div>
+
+            <div class="metric-card">
+                <h3>Errors</h3>
+                <p class="metric-value" id="errors">0</p>
+            </div>
+
+        </div>
+    </div>
+
+
+    <script>
+
+        // Get the latest metrics from the server
+        async function updateDashboard() {
+
+            try {
+
+                const response = await fetch("/metrics");
+
+                if (!response.ok) {
+                    throw new Error("Could not fetch metrics");
+                }
+
+                const data = await response.json();
+
+                // Online users
+                document.getElementById("online-users").textContent =
+                    data.online_users;
+
+                // Connections per protocol
+                document.getElementById("connections-a").textContent =
+                    data.connections.A;
+
+                document.getElementById("connections-b").textContent =
+                    data.connections.B;
+
+                // Messages per second
+                document.getElementById("messages-per-second").textContent =
+                    data.messages_per_second.toFixed(2);
+
+                // Bytes per second
+                document.getElementById("bytes-per-second").textContent =
+                    data.bytes_per_second.toFixed(2);
+
+                // Total messages across both protocols
+                const totalMessages =
+                    data.messages.A + data.messages.B;
+
+                document.getElementById("total-messages").textContent =
+                    totalMessages;
+
+                // Errors
+                document.getElementById("errors").textContent =
+                    data.errors;
+
+                document.getElementById("status").textContent =
+                    "Connected — updating every second";
+
+            } catch (error) {
+
+                document.getElementById("status").textContent =
+                    "Unable to connect to server";
+
+                console.error("Dashboard error:", error);
+            }
+        }
+
+
+        // Update immediately when the page opens
+        updateDashboard();
+
+        // Update every 1 second
+        setInterval(updateDashboard, 1000);
+
+    </script>
+
+</body>
+</html>
