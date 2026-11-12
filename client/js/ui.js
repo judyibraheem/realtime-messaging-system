@@ -128,6 +128,12 @@ document.addEventListener("DOMContentLoaded", () => {
             status.textContent = "Connected via HTTP/SSE";
             console.log("SSE connection established!");
         };
+
+SSEClient.source.onerror = () => {
+    status.textContent = "Reconnecting via HTTP/SSE...";
+    console.log("SSE connection interrupted. Retrying...");
+};
+
     });
 
     // Create and display a message locally.
@@ -157,7 +163,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         // Open the correct conversation.
-        addContact(recipient);
         ChatView.open(recipient);
 
         // Use Member 4's shared protocol helper.

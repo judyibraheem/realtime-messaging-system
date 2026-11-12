@@ -1,5 +1,4 @@
 
-import queue
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
@@ -9,15 +8,12 @@ from sse_starlette.sse import EventSourceResponse
 from server.connection_manager import manager
 
 router = APIRouter(tags=["SSE"])
-# Temporary storage for connected users.
 class SSESender:
     def __init__(self, queue):
         self.queue = queue
 
     async def send(self, msg):
         await self.queue.put(msg)
-
-queues = {}
 
 class ChatMessage(BaseModel):
     v: int
