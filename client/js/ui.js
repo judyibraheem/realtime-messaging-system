@@ -107,6 +107,14 @@ document.addEventListener("DOMContentLoaded", () => {
      if (message.type === "PRESENCE") {
         if (message.online) {
             addContact(message.user);
+        }
+        else {
+            const contact = Array.from(
+                contactsList.children
+            ).find(item => item.dataset.username === message.user);
+            if (contact) {
+                contactsList.removeChild(contact);
+            }
         }}
         });
 
