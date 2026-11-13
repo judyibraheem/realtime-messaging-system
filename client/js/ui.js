@@ -112,7 +112,16 @@ document.addEventListener("DOMContentLoaded", () => {
                 contactsList.removeChild(contact);
             }
         }}
+        if (message.type === "ERROR") {
+    console.error("Delivery error:", message.reason);
+
+    ChatView.showError(
+        "Message not delivered: " + message.reason
+    );
+}
         });
+
+
 
         loginSection.hidden = true;
         chatSection.hidden = false;
@@ -212,10 +221,6 @@ if (selectedProtocol === "ws") {
         ts: Date.now()
     };
 }
-
-            
-
-      
 
         // Store and display the message.
         ChatView.addMessage(message);
