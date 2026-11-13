@@ -89,16 +89,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const selectedProtocol = protocolSelect.value;
-
-        // For now, integrate HTTP/SSE only.
-        if (selectedProtocol !== "sse") {
-            alert("WebSocket integration is not ready yet. Select HTTP / SSE.");
-            return;
-        }
-
+    
         ChatView.setCurrentUser(username);
 
-        SSEClient.connect(username, message => {
+        const client = selectedProtocol === "ws" ? WSClient : SSEClient;
+
+        client.connect(username, message => {
             console.log("Received from server:", message);
             if (message.type === "MSG") {
         addContact(message.from);
@@ -121,18 +117,37 @@ document.addEventListener("DOMContentLoaded", () => {
         loginSection.hidden = true;
         chatSection.hidden = false;
 
-        status.textContent =
-            "Connecting via HTTP/SSE...";
+        if (selectedProtocol === "ws") {
+    status.textContent = "Connecting via WebSocket...";
 
-        SSEClient.source.onopen = () => {
-            status.textContent = "Connected via HTTP/SSE";
-            console.log("SSE connection established!");
-        };
+    WSClient.socket.onopen = () => {
+        status.textContent = "Connected via WebSocket";
+        console.log("WebSocket connection established!");
+    };
 
-SSEClient.source.onerror = () => {
-    status.textContent = "Reconnecting via HTTP/SSE...";
-    console.log("SSE connection interrupted. Retrying...");
-};
+    WSClient.socket.onclose = () => {
+        status.textContent = "Disconnected from WebSocket";
+    };
+
+    WSClient.socket.onerror = error => {
+        console.error("WebSocket error:", error);
+        status.textContent = "WebSocket connection error";
+    };
+} else {
+    status.textContent = "Connecting via HTTP/SSE...";
+
+    SSEClient.source.onopen = () => {
+        status.textContent = "Connected via HTTP/SSE";
+    };
+
+    SSEClient.source.onerror = () => {
+        status.textContent = "Reconnecting via HTTP/SSE...";
+    };
+}
+
+   
+
+
 
     });
 
@@ -170,23 +185,35 @@ SSEClient.source.onerror = () => {
         try {
             sendButton.disabled = true;
 
-            const result = await SSEClient.send(recipient, body);
+            const selectedProtocol = protocolSelect.value;
 
-            if (!result.ok) {
-                alert("Message could not be delivered.");
-                return;
-            }
+let message;
 
-            // Display the sent message locally.
-            const message = {
-                v: 1,
-                type: "MSG",
-                id: result.id,
-                from: ChatView.currentUser,
-                to: recipient,
-                body: body,
-                ts: Date.now()
-            };
+if (selectedProtocol === "ws") {
+    // WebSocket sends through the persistent connection.
+    message = WSClient.send(recipient, body);
+    message.from = ChatView.currentUser;
+} else {
+    // HTTP/SSE sends through HTTP POST.
+    const result = await SSEClient.send(recipient, body);
+
+    if (!result.ok) {
+        alert("Message could not be delivered.");
+        return;
+    }
+
+    message = {
+        v: 1,
+        type: "MSG",
+        id: result.id,
+        from: ChatView.currentUser,
+        to: recipient,
+        body: body,
+        ts: Date.now()
+    };
+}
+
+            
 
       
 
@@ -223,7 +250,8 @@ SSEClient.source.onerror = () => {
         if (Protocol.validUsername(recipient) &&
             recipient !== ChatView.currentUser) {
 
-            addContact(recipient);
+        
+
             ChatView.open(recipient);
         }
     });
