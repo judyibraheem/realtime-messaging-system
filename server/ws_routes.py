@@ -1,6 +1,7 @@
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from server.connection_manager import manager
+import json
 
 router = APIRouter(tags=["WebSocket"])
 
@@ -23,23 +24,90 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=1008, reason="Username required")
         return
 
+    if user in manager.online:
+      await websocket.close(
+        code=1008,
+        reason="Username already connected"
+    )
+    return
     sender = WebSocketSender(websocket)
 
     await manager.connect(user, sender, "ws")
-    # Tell this newly connected user who is already online.
-    for online_user in list(manager.online.   keys()):
-     if online_user != user:
-        await sender.send({
-            "v": 1,
-            "type": "PRESENCE",
-            "user": online_user,
-            "online": True
-        })
+
+    # Tell the newly connected user who is already online.
+    for online_user in list(manager.online.keys()):
+        if online_user != user:
+            await sender.send({
+                "v": 1,
+                "type": "PRESENCE",
+                "user": online_user,
+                "online": True
+            })
 
     try:
         while True:
-            message = await websocket.receive_json()
+            try:
+                message = await websocket.receive_json()
+
+            except json.JSONDecodeError:
+                await sender.send({
+                    "v": 1,
+                    "type": "ERROR",
+                    "reason": "invalid JSON"
+                })
+                continue
+
+            if not isinstance(message, dict):
+                await sender.send({
+                    "v": 1,
+                    "type": "ERROR",
+                    "reason": "message must be a JSON object"
+                })
+                continue
+
+            # Check the message type.
+            if message.get("type") != "MSG":
+                await sender.send({
+                    "v": 1,
+                    "type": "ERROR",
+                    "reason": "unsupported message type"
+                })
+                continue
+
+            # Check required fields.
+            required_fields = ["v", "type", "id", "to", "body", "ts"]
+
+            if any(field not in message for field in required_fields):
+                await sender.send({
+                    "v": 1,
+                    "type": "ERROR",
+                    "reason": "missing required fields"
+                })
+                continue
+
+            # Validate field values.
+            if (
+                type(message["v"]) is not int
+                or message["v"] != 1
+                or not isinstance(message["id"], str)
+                or not message["id"]
+                or not isinstance(message["to"], str)
+                or not (3 <= len(message["to"]) <= 20)
+                or not message["to"].isalnum()
+                or not isinstance(message["body"], str)
+                or not (1 <= len(message["body"]) <= 2000)
+                or type(message["ts"]) not in (int, float)
+            ):
+                await sender.send({
+                    "v": 1,
+                    "type": "ERROR",
+                    "reason": "invalid message fields"
+                })
+                continue
+
+            # The sender identity comes from the connection.
             message["from"] = user
+
             await manager.route(message)
 
     except WebSocketDisconnect:
