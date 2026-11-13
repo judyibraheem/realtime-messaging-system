@@ -1,0 +1,103 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Real-Time Messaging System</title>
+
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+    <div class="app">
+
+        <header class="app-header">
+            <h1>Real-Time Messaging</h1>
+            <p id="connection-status">Not connected</p>
+        </header>
+
+        <section id="login-section">
+            <h2>Join Chat</h2>
+
+            <input
+                id="username"
+                type="text"
+                placeholder="Enter your username"
+            >
+
+            <label for="protocol-select">Protocol:</label>
+
+<select id="protocol-select">
+    <option value="ws">WebSocket</option>
+    <option value="sse">HTTP / SSE</option>
+</select>
+
+            <button id="connect-btn">Connect</button>
+        </section>
+
+        <main id="chat-section" hidden>
+
+            <aside class="sidebar">
+
+                <section id="settings-section">
+                    <h3>Settings</h3>
+
+                </section>
+
+                <section id="contacts-section">
+                    <h3>Contacts</h3>
+                    <ul id="online-users"></ul>
+                </section>
+
+            </aside>
+
+            <section class="conversation">
+
+                <header class="conversation-header">
+                    <h2 id="chat-title">
+                        Select a contact
+                    </h2>
+                </header>
+
+                <div
+                    id="messages"
+                    class="messages"
+                    aria-live="polite">
+                </div>
+
+                <div class="message-composer">
+
+                    <input
+                        id="recipient"
+                        type="text"
+                        placeholder="Recipient username"
+                    >
+
+                    <input
+                        id="message-input"
+                        type="text"
+                        placeholder="Type a message"
+                    >
+
+                    <button id="send-btn">
+                        Send
+                    </button>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+    <script src="js/settings.js"></script>
+    <script src="js/sse_client.js"></script>
+    <script src="js/protocol.js"></script>
+    <script src="js/chat_view.js"></script>
+    <script src="js/ui.js"></script>
+
+</body>
+</html>
