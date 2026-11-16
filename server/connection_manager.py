@@ -18,7 +18,7 @@ class ConnectionManager:
         """
 
         if user in self.online:
-            await self.disconnect(user)
+            raise ValueError(f"Username '{user}' is already connected")
 
         self.online[user] = sender
         self.protocol[user] = protocol

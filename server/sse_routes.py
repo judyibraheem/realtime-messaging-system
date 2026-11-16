@@ -1,6 +1,6 @@
 
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 import asyncio
 import json
@@ -35,6 +35,14 @@ async def send_message(
             status_code=401,
             detail="Missing username"
         )
+    # Verify that the sender has an active SSE connection.
+    sender = manager.online.get(x_user)
+
+    if sender is None or manager.protocol.get(x_user) != "sse":
+        raise HTTPException(
+            status_code=403,
+            detail="Sender is not connected via SSE"
+    )
 
     print(f"{x_user} -> {msg.to}: {msg.body}")
 
@@ -52,8 +60,56 @@ async def send_message(
         "id": msg.id
     }
 
+
 @router.get("/api/stream")
-async def stream_messages(user: str):
+async def stream_messages(user: str, request: Request):
+
+    # Reject duplicate usernames.
+    if user in manager.online:
+        print("REJECTING DUPLICATE SSE:", user)
+        raise HTTPException(
+            status_code=409,
+            detail="Username already connected"
+        )
+
+    # Create a queue for this user.
+    queue = asyncio.Queue()
+    sender = SSESender(queue)
+
+    await manager.connect(user, sender, "sse")
+
+    # Tell the new user who is already online.
+    for online_user in list(manager.online.keys()):
+        if online_user != user:
+            await sender.send({
+                "v": 1,
+                "type": "PRESENCE",
+                "user": online_user,
+                "online": True
+            })
+
+    async def event_generator():
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                # Wait for the next message.
+                msg = await queue.get()
+
+                yield {
+                    "event": msg["type"],
+                    "data": json.dumps(msg)
+                }
+
+        finally:
+            if manager.online.get(user) is sender:
+                await manager.disconnect(user)
+
+            print(f"{user} disconnected", flush=True)
+
+    return EventSourceResponse(event_generator())
+
 
     # Create a queue for this user.
     queue = asyncio.Queue()

@@ -2,57 +2,31 @@
 /*
  * CSEN 503 - Member 4
  * Chat Interface Controller
- *
- * Local demonstration only.
- * Network communication will be integrated later.
+ * WebSocket + HTTP/SSE integration
  */
 
 document.addEventListener("DOMContentLoaded", () => {
 
-    const loginSection =
-        document.getElementById("login-section");
+    const loginSection = document.getElementById("login-section");
+    const chatSection = document.getElementById("chat-section");
+    const usernameInput = document.getElementById("username");
+    const connectButton = document.getElementById("connect-btn");
+    const status = document.getElementById("connection-status");
+    const recipientInput = document.getElementById("recipient");
+    const messageInput = document.getElementById("message-input");
+    const sendButton = document.getElementById("send-btn");
+    const contactsList = document.getElementById("online-users");
+    const protocolSelect = document.getElementById("protocol-select");
 
-    const chatSection =
-        document.getElementById("chat-section");
+    let activeProtocol = null;
 
-    const usernameInput =
-        document.getElementById("username");
-
-    const connectButton =
-        document.getElementById("connect-btn");
-
-    const status =
-        document.getElementById("connection-status");
-
-    const recipientInput =
-        document.getElementById("recipient");
-
-    const messageInput =
-        document.getElementById("message-input");
-
-    const sendButton =
-        document.getElementById("send-btn");
-
-    const contactsList =
-        document.getElementById("online-users");
-
-    const protocolSelect =
-        document.getElementById("protocol-select");
-
-    // Add a contact to the sidebar.
+    // Add an online contact to the sidebar.
     function addContact(username) {
+        if (!Protocol.validUsername(username)) return;
+        if (username === ChatView.currentUser) return;
 
-        if (!Protocol.validUsername(username)) {
-            return;
-        }
-
-        if (username === ChatView.currentUser) {
-            return;
-        }
-
-        const exists = Array.from(
-            contactsList.children
-        ).some(item => item.dataset.username === username);
+        const exists = Array.from(contactsList.children)
+            .some(item => item.dataset.username === username);
 
         if (exists) return;
 
@@ -78,7 +52,40 @@ document.addEventListener("DOMContentLoaded", () => {
         contactsList.appendChild(item);
     }
 
-    // Log in locally.
+    // Handle messages from either protocol.
+    function handleMessage(message) {
+        console.log("Received from server:", message);
+
+        if (message.type === "MSG") {
+            addContact(message.from);
+            ChatView.addMessage(message);
+        }
+
+        if (message.type === "PRESENCE") {
+            if (message.online) {
+                addContact(message.user);
+            } else {
+                const contact = Array.from(contactsList.children)
+                    .find(item =>
+                        item.dataset.username === message.user
+                    );
+
+                if (contact) {
+                    contactsList.removeChild(contact);
+                }
+            }
+        }
+
+        if (message.type === "ERROR") {
+            console.error("Server error:", message.reason);
+
+            ChatView.showError(
+                "Message not delivered: " + message.reason
+            );
+        }
+    }
+
+    // Connect to the selected protocol.
     connectButton.addEventListener("click", () => {
 
         const username = usernameInput.value.trim();
@@ -89,82 +96,124 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const selectedProtocol = protocolSelect.value;
-    
+
+        connectButton.disabled = true;
+        status.textContent = "Connecting...";
+
         ChatView.setCurrentUser(username);
 
-        const client = selectedProtocol === "ws" ? WSClient : SSEClient;
+        // Clear contacts from any previous session.
+        contactsList.replaceChildren();
 
-        client.connect(username, message => {
-            console.log("Received from server:", message);
-            if (message.type === "MSG") {
-        addContact(message.from);
-        ChatView.addMessage(message);
-    }
-     if (message.type === "PRESENCE") {
-        if (message.online) {
-            addContact(message.user);
-        }
-        else {
-            const contact = Array.from(
-                contactsList.children
-            ).find(item => item.dataset.username === message.user);
-            if (contact) {
-                contactsList.removeChild(contact);
-            }
-        }}
-        if (message.type === "ERROR") {
-    console.error("Delivery error:", message.reason);
+        if (selectedProtocol === "ws") {
 
-    ChatView.showError(
-        "Message not delivered: " + message.reason
-    );
-}
-        });
+            WSClient.connect(username, handleMessage);
 
+            const socket = WSClient.socket;
 
+            socket.addEventListener("open", () => {
+                console.log("WebSocket connected!");
+
+                activeProtocol = "ws";
+
+                status.textContent = "Connected via WebSocket";
+
+                loginSection.hidden = true;
+                chatSection.hidden = false;
+
+                connectButton.disabled = false;
+            });
+
+            socket.addEventListener("error", error => {
+                console.error("WebSocket error:", error);
+
+                status.textContent =
+                    "Connection failed. Username may already be in use.";
+
+                loginSection.hidden = false;
+                chatSection.hidden = true;
+
+                connectButton.disabled = false;
+            });
+
+            socket.addEventListener("close", event => {
+                console.log(
+                    "WebSocket closed:",
+                    event.code,
+                    event.reason
+                );
+
+                // Ignore events from an older socket.
+                if (WSClient.socket !== socket) return;
+
+                activeProtocol = null;
+
+                loginSection.hidden = false;
+                chatSection.hidden = true;
+
+                ChatView.setCurrentUser(null);
+
+                connectButton.disabled = false;
+
+                if (event.code === 1008) {
+                    status.textContent =
+                        event.reason || "Connection rejected";
+                } else if (event.code === 1006) {
+                    status.textContent =
+                        "Connection rejected or interrupted. " +
+                        "Username may already be in use.";
+                } else {
+                    status.textContent =
+                        "Disconnected from WebSocket";
+                }
+            });
+
+        
+} else {
+    activeProtocol = null;
+
+    status.textContent = "Connecting via HTTP/SSE...";
+    loginSection.hidden = false;
+    chatSection.hidden = true;
+
+    SSEClient.connect(username, handleMessage);
+
+    const source = SSEClient.source;
+
+    source.onopen = () => {
+        if (SSEClient.source !== source) return;
+
+        activeProtocol = "sse";
+        status.textContent = "Connected via HTTP/SSE";
 
         loginSection.hidden = true;
         chatSection.hidden = false;
-
-        if (selectedProtocol === "ws") {
-    status.textContent = "Connecting via WebSocket...";
-
-    WSClient.socket.onopen = () => {
-        status.textContent = "Connected via WebSocket";
-        console.log("WebSocket connection established!");
+        connectButton.disabled = false;
     };
 
-    WSClient.socket.onclose = () => {
-        status.textContent = "Disconnected from WebSocket";
-    };
+    source.onerror = () => {
+        if (SSEClient.source !== source) return;
 
-    WSClient.socket.onerror = error => {
-        console.error("WebSocket error:", error);
-        status.textContent = "WebSocket connection error";
-    };
-} else {
-    status.textContent = "Connecting via HTTP/SSE...";
+        if (activeProtocol === "sse") {
+            status.textContent = "HTTP/SSE connection lost. Reconnecting...";
+        } else {
+            source.close();
+            status.textContent = "HTTP/SSE connection failed. Username may already be in use.";
+            loginSection.hidden = false;
+            chatSection.hidden = true;
+        }
 
-    SSEClient.source.onopen = () => {
-        status.textContent = "Connected via HTTP/SSE";
-    };
-
-    SSEClient.source.onerror = () => {
-        status.textContent = "Reconnecting via HTTP/SSE...";
+        connectButton.disabled = false;
     };
 }
 
-   
-
-
-
     });
 
-    // Create and display a message locally.
+    // Send a message using the active protocol.
     async function sendMessage() {
 
-        if (!ChatView.currentUser) {
-            alert("Please enter your username first.");
+        if (!ChatView.currentUser || !activeProtocol) {
+            alert("Please connect first.");
             return;
         }
 
@@ -186,49 +235,47 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        // Open the correct conversation.
         ChatView.open(recipient);
 
-        // Use Member 4's shared protocol helper.
-                // Send the message through HTTP POST.
         try {
             sendButton.disabled = true;
 
-            const selectedProtocol = protocolSelect.value;
+            let message;
 
-let message;
+            if (activeProtocol === "ws") {
 
-if (selectedProtocol === "ws") {
-    // WebSocket sends through the persistent connection.
-    message = WSClient.send(recipient, body);
-    message.from = ChatView.currentUser;
-} else {
-    // HTTP/SSE sends through HTTP POST.
-    const result = await SSEClient.send(recipient, body);
+                message = WSClient.send(recipient, body);
 
-    if (!result.ok) {
-        alert("Message could not be delivered.");
-        return;
-    }
+                // Required for outgoing message rendering.
+                message.from = ChatView.currentUser;
 
-    message = {
-        v: 1,
-        type: "MSG",
-        id: result.id,
-        from: ChatView.currentUser,
-        to: recipient,
-        body: body,
-        ts: Date.now()
-    };
-}
+            } else {
 
-        // Store and display the message.
-        ChatView.addMessage(message);
+                const result = await SSEClient.send(recipient, body);
 
-        messageInput.value = "";
-        messageInput.focus();
-    }
-    catch (error) {
+                if (!result.ok) {
+                    alert("Message could not be delivered.");
+                    return;
+                }
+
+                message = {
+                    v: 1,
+                    type: "MSG",
+                    id: result.id,
+                    from: ChatView.currentUser,
+                    to: recipient,
+                    body: body,
+                    ts: Date.now()
+                };
+            }
+
+            // Display the outgoing message.
+            ChatView.addMessage(message);
+
+            messageInput.value = "";
+            messageInput.focus();
+
+        } catch (error) {
             console.error("Sending failed:", error);
             alert("Failed to send message.");
 
@@ -239,7 +286,7 @@ if (selectedProtocol === "ws") {
 
     sendButton.addEventListener("click", sendMessage);
 
-    // Press Enter to send a message.
+    // Enter sends a message.
     messageInput.addEventListener("keydown", event => {
         if (event.key === "Enter" && !event.isComposing) {
             event.preventDefault();
@@ -247,16 +294,15 @@ if (selectedProtocol === "ws") {
         }
     });
 
-    // Open an existing conversation when recipient changes.
+    // Open the selected conversation.
     recipientInput.addEventListener("change", () => {
 
         const recipient = recipientInput.value.trim();
 
-        if (Protocol.validUsername(recipient) &&
-            recipient !== ChatView.currentUser) {
-
-        
-
+        if (
+            Protocol.validUsername(recipient) &&
+            recipient !== ChatView.currentUser
+        ) {
             ChatView.open(recipient);
         }
     });

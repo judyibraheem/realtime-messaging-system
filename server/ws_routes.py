@@ -16,8 +16,7 @@ class WebSocketSender:
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    await websocket.accept()
-
+    
     user = websocket.query_params.get("user")
 
     if not user:
@@ -25,14 +24,19 @@ async def websocket_endpoint(websocket: WebSocket):
         return
 
     if user in manager.online:
-      await websocket.close(
-        code=1008,
-        reason="Username already connected"
-    )
-    return
-    sender = WebSocketSender(websocket)
+        print("REJECTING DUPLICATE:", user)
+        await websocket.close(
+            code=1008,
+            reason="Username already connected"
+        )
+        return
+    
+    await websocket.accept()
 
+    sender = WebSocketSender(websocket)
+ 
     await manager.connect(user, sender, "ws")
+    print("AFTER CONNECT:", list(manager.online.keys()))
 
     # Tell the newly connected user who is already online.
     for online_user in list(manager.online.keys()):
@@ -116,3 +120,5 @@ async def websocket_endpoint(websocket: WebSocket):
     finally:
         if manager.online.get(user) is sender:
             await manager.disconnect(user)
+        print("DISCONNECTING:", user)
+        print("ONLINE BEFORE CLEANUP:", list(manager.online.keys()))
