@@ -2,8 +2,9 @@
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from server import metrics, protocol
+from server import protocol
 from server.connection_manager import manager
+from server.metrics import metrics
 
 import asyncio
 import json
@@ -11,7 +12,7 @@ import json
 from sse_starlette.sse import EventSourceResponse
 
 
-router = APIRouter()
+router = APIRouter(tags=["SSE"])
 
 
 @router.post("/api/messages")
@@ -27,7 +28,7 @@ async def post_message(request: Request, x_user: str | None = Header(default=Non
     # 2. Read the raw body ourselves, because validate() wants raw text.
     raw_bytes = await request.body()
     raw = raw_bytes.decode("utf-8", errors="replace")
-    metrics.record("msg_in", "B", len(raw_bytes))
+    metrics.record("message_in", "B", len(raw_bytes))
 
     # 3. Validate. validate() never raises: it returns (msg, None) or (None, reason).
     msg, reason = protocol.validate(raw)
@@ -40,8 +41,8 @@ async def post_message(request: Request, x_user: str | None = Header(default=Non
 
     # 4. The server decides who the sender is, then hands off to the manager.
     msg["from"] = x_user
-    await manager.route(msg)
-    return {"ok": True, "id": msg["id"]}
+    delivered = await manager.route(msg)  # False if the recipient is offline
+    return {"ok": delivered, "id": msg["id"]}
 
 
 
@@ -55,7 +56,7 @@ class SSESender:
     async def send(self, msg):
         """Called by the manager; queues the message for the SSE generator."""
         await self.queue.put(msg)
-        metrics.record("msg_out", "B", len(json.dumps(msg).encode("utf-8")))
+        metrics.record("message_out", "B", len(json.dumps(msg).encode("utf-8")))
 
 
 @router.get("/api/stream")
@@ -64,13 +65,23 @@ async def stream(user: str):
     sender = SSESender()
 
     async def event_generator():
-        await manager.connect(user, sender, "B")  # also triggers PRESENCE
+        await manager.connect(user, sender, "B")  # also broadcasts PRESENCE
+        metrics.record("connect", "B")
         try:
+            # Tell the new user who is already online
+            for other in list(manager.online):
+                if other != user:
+                    await sender.send(
+                        {"v": 1, "type": "PRESENCE", "user": other, "online": True}
+                    )
             while True:
                 msg = await sender.queue.get()
                 yield {"event": msg["type"], "data": json.dumps(msg)}
         finally:
-            # Runs when the phone disconnects (this is M2.3's cleanup)
-            await manager.disconnect(user)
+            # Only remove the user if this stream is still the registered one,
+            # so an old stream cannot remove a newer reconnection.
+            if manager.online.get(user) is sender:
+                await manager.disconnect(user)
+            metrics.record("disconnect", "B")
 
-    return EventSourceResponse(event_generator())
+    return EventSourceResponse(event_generator(), ping=15)
