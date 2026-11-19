@@ -1,11 +1,15 @@
 /* sse_client.js - Protocol B in the browser: EventSource to receive, fetch POST to send.
- * Same interface as WSClient: connect(username, onMessage) and send(to, body).
- * Depends on: Protocol (M4, protocol.js) and StatusBar (M1, status_bar.js). */
+ * Same interface as WSClient: connect(username, onMessage) and send(to, body). */
 const SSEClient = (() => {
   let source = null;
   let user = null;
   let handler = null;
   let retryTimer = null;
+
+  // StatusBar (status_bar.js) may not be loaded yet, so fall back to a no-op.
+  const status = typeof StatusBar !== "undefined"
+    ? StatusBar
+    : { online() {}, offline() {} };
 
   /** Open the SSE stream for this user and pass every incoming message to onMessage. */
   function connect(username, onMessage) {
@@ -14,10 +18,10 @@ const SSEClient = (() => {
     handler = onMessage;
     source = new EventSource("/api/stream?user=" + encodeURIComponent(username));
 
-    source.onopen = () => StatusBar.online();
+    source.onopen = () => status.online();
 
     source.onerror = () => {
-      StatusBar.offline();
+      status.offline();
       // EventSource retries by itself, unless the server answered with an error
       // status, in which case it gives up (CLOSED) and we have to retry ourselves.
       if (source && source.readyState === EventSource.CLOSED) {
@@ -37,33 +41,34 @@ const SSEClient = (() => {
     }
   }
 
-  /** Send one chat message with an HTTP POST. Returns the message that was sent. */
+  /** Send one chat message with an HTTP POST. Returns the server's { ok, id }. */
   async function send(to, body) {
     const msg = Protocol.makeMsg(to, body);
-    try {
-      const res = await fetch("/api/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-User": user },
-        body: JSON.stringify(msg),
-      });
-      if (!res.ok) {
-        // 400 and 401 carry an ERROR message in the body: show it like any other
-        const err = await res.json();
-        err.ref_id = err.ref_id || msg.id;
-        handler(err);
-      }
-    } catch (networkError) {
-      StatusBar.offline();
+    const res = await fetch("/api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-User": user },
+      body: JSON.stringify(msg),
+    });
+    if (!res.ok) {
+      throw new Error("Message failed: " + res.status);
     }
-    return msg;
+    return await res.json();
   }
 
-  /** Close the stream (used when the user switches protocol in settings). */
+  /** Close the stream (used when the user switches protocol). */
   function close() {
     clearTimeout(retryTimer);
     if (source) source.close();
     source = null;
   }
 
-  return { connect, send, close };
+  return {
+    connect,
+    send,
+    close,
+    disconnect: close,
+    get source() {
+      return source;
+    },
+  };
 })();
