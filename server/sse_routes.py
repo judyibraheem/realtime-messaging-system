@@ -1,5 +1,5 @@
 """sse_routes.py - Protocol B: HTTP POST for sending, SSE for receiving."""
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Request, HTTPException
 from fastapi.responses import JSONResponse
 
 from server import protocol
@@ -62,11 +62,17 @@ class SSESender:
 @router.get("/api/stream")
 async def stream(user: str):
     """Open the SSE stream for one user (protocol B, receiving side)."""
-    sender = SSESender()
+    if user in manager.online:
+        raise HTTPException(
+            status_code=409,
+            detail="Username already connected"
+        )
 
+    sender = SSESender()
+    await manager.connect(user, sender, "B")  # also broadcasts PRESENCE
+    metrics.record("connect", "B")
     async def event_generator():
-        await manager.connect(user, sender, "B")  # also broadcasts PRESENCE
-        metrics.record("connect", "B")
+        
         try:
             # Tell the new user who is already online
             for other in list(manager.online):

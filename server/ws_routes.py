@@ -2,6 +2,7 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from server.connection_manager import manager
 import json
+from server.metrics import metrics
 
 router = APIRouter(tags=["WebSocket"])
 
@@ -12,6 +13,11 @@ class WebSocketSender:
 
     async def send(self, msg):
         await self.websocket.send_json(msg)
+        metrics.record(
+        "message_out",
+        "A",
+        len(json.dumps(msg).encode("utf-8"))
+    )
 
 
 @router.websocket("/ws")
@@ -35,7 +41,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
     sender = WebSocketSender(websocket)
  
-    await manager.connect(user, sender, "ws")
+    await manager.connect(user, sender, "A")
+    metrics.record("connect", "A")
     print("AFTER CONNECT:", list(manager.online.keys()))
 
     # Tell the newly connected user who is already online.
@@ -52,8 +59,14 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             try:
                 message = await websocket.receive_json()
+                metrics.record(
+                "message_in",
+                "A",
+                len(json.dumps(message).encode("utf-8"))
+                )
 
             except json.JSONDecodeError:
+                metrics.record("error", "A")
                 await sender.send({
                     "v": 1,
                     "type": "ERROR",
@@ -62,6 +75,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 continue
 
             if not isinstance(message, dict):
+                metrics.record("error", "A")
                 await sender.send({
                     "v": 1,
                     "type": "ERROR",
@@ -71,6 +85,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
             # Check the message type.
             if message.get("type") != "MSG":
+                metrics.record("error", "A")
                 await sender.send({
                     "v": 1,
                     "type": "ERROR",
@@ -82,6 +97,7 @@ async def websocket_endpoint(websocket: WebSocket):
             required_fields = ["v", "type", "id", "to", "body", "ts"]
 
             if any(field not in message for field in required_fields):
+                metrics.record("error", "A")
                 await sender.send({
                     "v": 1,
                     "type": "ERROR",
@@ -102,6 +118,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 or not (1 <= len(message["body"]) <= 2000)
                 or type(message["ts"]) not in (int, float)
             ):
+                metrics.record("error", "A")
                 await sender.send({
                     "v": 1,
                     "type": "ERROR",
@@ -120,5 +137,6 @@ async def websocket_endpoint(websocket: WebSocket):
     finally:
         if manager.online.get(user) is sender:
             await manager.disconnect(user)
+            metrics.record("disconnect", "A")
         print("DISCONNECTING:", user)
         print("ONLINE BEFORE CLEANUP:", list(manager.online.keys()))
