@@ -91,7 +91,14 @@ const ChatView = {
         const history =
             this.conversations[this.currentContact] || [];
 
-        history.forEach(msg => {
+        const ordered = [...history].sort((a, b) => {
+    const first = Number.isInteger(a.seq) ? a.seq : Infinity;
+    const second = Number.isInteger(b.seq) ? b.seq : Infinity;
+
+    return first === second ? 0 : first - second;
+});
+
+ordered.forEach(msg =>  {
             const bubble = document.createElement("div");
 
             const isSent = msg.from === this.currentUser;

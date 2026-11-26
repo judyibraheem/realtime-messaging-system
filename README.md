@@ -33,3 +33,25 @@ Pending before final submission
 - Verify shared offline-message synchronization, if implemented by the responsible team members.
 - Confirm metrics endpoint/dashboard wiring; measure and compare the required performance metrics.
 - Prepare the three-page, bullet-point PDF design document covering IP-stack decisions, additional features, and measured comparisons. The PDF may be exported from the final README if it fits the required format.
+
+### System overview
+
+- Phone and laptop browsers connect to a FastAPI server on the same Wi-Fi network.
+- WebSocket uses one connection for sending and receiving. HTTP/SSE uses HTTP POST to send and a separate SSE stream to receive.
+- Both transports share a connection manager, so a WebSocket user can chat with an HTTP/SSE user.
+
+```mermaid
+flowchart TD
+    A[WebSocket browser] <-->|Chat messages| B[WebSocket route]
+    C[HTTP/SSE browser] -->|Send via POST| D[HTTP and SSE routes]
+    D -->|Receive via SSE| C
+    B <--> E[Shared connection manager]
+    D <--> E
+```
+
+### Network and link layers
+
+- The laptop runs the FastAPI server. Phones connect over the same Wi-Fi network using the laptop's private IPv4 address, which the router normally assigns through DHCP.
+- Uvicorn binds to `0.0.0.0` on TCP port `8000`, so the server accepts connections through the laptop's Wi-Fi interface. Phones use the specific LAN address shown in the terminal QR code.
+- The `/health` endpoint returns `ok` to confirm that a phone can reach the server before testing messaging.
+- The laptop firewall must allow incoming Python connections on the private network. If campus Wi-Fi blocks communication between devices, a phone hotspot provides a fallback.
