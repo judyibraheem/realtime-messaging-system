@@ -77,12 +77,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (message.type === "ERROR") {
-            console.error("Server error:", message.reason);
+    console.error("Server error:", message.reason);
 
-            ChatView.showError(
-                "Message not delivered: " + message.reason
-            );
-        }
+    // WebSocket displays server errors directly.
+    // SSE handles failures through its retry mechanism.
+    if (activeProtocol === "ws") {
+        ChatView.showError(
+            "Message not delivered: " + message.reason
+        );
+    }
+}
     }
 
     // Connect to the selected protocol.
@@ -276,10 +280,15 @@ document.addEventListener("DOMContentLoaded", () => {
             messageInput.focus();
 
         } catch (error) {
-            console.error("Sending failed:", error);
-            alert("Failed to send message.");
+    console.error("Sending failed:", error);
 
-        } finally {
+    if (activeProtocol === "sse") {
+        ChatView.showError("Message failed after retries.");
+    } else {
+        alert("Failed to send message.");
+    }
+
+    } finally {
             sendButton.disabled = false;
         }
     }
