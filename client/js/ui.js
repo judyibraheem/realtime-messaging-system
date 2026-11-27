@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const loginSection = document.getElementById("login-section");
     const chatSection = document.getElementById("chat-section");
     const usernameInput = document.getElementById("username");
+    const passwordInput = document.getElementById("password");
     const connectButton = document.getElementById("connect-btn");
     const status = document.getElementById("connection-status");
     const recipientInput = document.getElementById("recipient");
@@ -19,6 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const protocolSelect = document.getElementById("protocol-select");
 
     let activeProtocol = null;
+    let authToken = null;
 
     // Add an online contact to the sidebar.
     function addContact(username) {
@@ -90,9 +92,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Connect to the selected protocol.
-    connectButton.addEventListener("click", () => {
+    connectButton.addEventListener("click", async() => {
 
         const username = usernameInput.value.trim();
+        const password = passwordInput.value;
 
         if (!Protocol.validUsername(username)) {
             alert("Username must be 3-20 letters or numbers.");
@@ -101,17 +104,54 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const selectedProtocol = protocolSelect.value;
 
-        connectButton.disabled = true;
-        status.textContent = "Connecting...";
+connectButton.disabled = true;
+status.textContent = "Logging in...";
 
-        ChatView.setCurrentUser(username);
+try {
+    // Authenticate the user first
+    const response = await fetch("/api/login", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            username: username,
+            password: password
+        })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.error || "Login failed");
+    }
+
+    // Save the username and token returned by the server
+    authToken = data.token;
+
+    ChatView.setCurrentUser(data.username);
+
+    // Clear contacts from any previous session
+    contactsList.replaceChildren();
+
+    status.textContent = "Connecting...";
+
+} catch (error) {
+    console.error("Login failed:", error);
+
+    status.textContent = error.message;
+
+    connectButton.disabled = false;
+    return;
+}
 
         // Clear contacts from any previous session.
         contactsList.replaceChildren();
 
         if (selectedProtocol === "ws") {
 
-            WSClient.connect(username, handleMessage);
+            
+            WSClient.connect(authToken, handleMessage);
 
             const socket = WSClient.socket;
 
@@ -180,7 +220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginSection.hidden = false;
     chatSection.hidden = true;
 
-    SSEClient.connect(username, handleMessage);
+    SSEClient.connect(authToken, handleMessage);
 
     const source = SSEClient.source;
 

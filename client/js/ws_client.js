@@ -4,21 +4,24 @@ const WSClient = {
     socket: null,
     onMessage: null,
 
-    connect(username, onMessage) {
+    connect(token, onMessage) {
         if (this.socket) {
             this.disconnect();
         }
 
-        this.username = username;
+        this.username = token;
         this.onMessage = onMessage;
 
         const scheme =
             location.protocol === "https:" ? "wss:" : "ws:";
 
         const url =
-            `${scheme}//${location.host}/ws?user=${encodeURIComponent(username)}`;
+            `${scheme}//${location.host}/ws?token=${encodeURIComponent(token)}`;
 
         this.socket = new WebSocket(url);
+
+
+        
 
         this.socket.onmessage = event => {
             const message = JSON.parse(event.data);

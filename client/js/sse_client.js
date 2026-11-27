@@ -14,7 +14,7 @@ const SSEClient = (() => {
 
 
   /** Open the SSE stream for this user and pass every incoming message to onMessage. */
-function connect(username, onMessage) {
+function connect(token, onMessage) {
   // If we switch users, their last event ID must not be reused.
   if (user !== username) {
     lastEventId = "";
@@ -23,14 +23,14 @@ function connect(username, onMessage) {
 
   close();
 
-  user = username;
-  handler = onMessage;
+user = token;
+handler = onMessage;
 
-  const url =
-    "/api/stream?user=" + encodeURIComponent(username) +
-    "&lastEventId=" + encodeURIComponent(lastEventId);
+const url =
+  "/api/stream?token=" + encodeURIComponent(token) +
+  "&lastEventId=" + encodeURIComponent(lastEventId);
 
-  source = new EventSource(url);
+source = new EventSource(url);
 
     source.onopen = () => status.online();
 
@@ -89,7 +89,7 @@ async function send(to, body, onAck = null) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-User": user,
+            "Authorization": "Bearer " + user
           },
           body: JSON.stringify(msg),
           signal: controller.signal,
