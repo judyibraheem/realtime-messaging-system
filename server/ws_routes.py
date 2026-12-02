@@ -1,4 +1,6 @@
 
+from email import message
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from server.connection_manager import manager
 from server.auth import verify_token
@@ -157,7 +159,15 @@ async def websocket_endpoint(websocket: WebSocket):
             # NOT by the message sent by the client.
             message["from"] = user
 
-            await manager.route(message)
+            delivered = await manager.route(message)
+
+            if message.get("benchmark") is True:
+             await sender.send({
+                "v": 1,
+                "type": "ACK",
+                "id": message["id"],
+                 "ok": delivered
+    })
 
     except WebSocketDisconnect:
         print(f"{user} disconnected from WebSocket")

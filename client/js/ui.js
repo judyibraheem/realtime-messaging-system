@@ -1,11 +1,10 @@
 console.log("UI.JS FILE LOADED");
 
-
 /*
- * CSEN 503 - Member 4
- * Chat Interface Controller
- * WebSocket + HTTP/SSE integration
- * M2.5 - Authentication UI and token persistence
+- CSEN 503 - Member 4
+- Chat Interface Controller
+- WebSocket + HTTP/SSE integration
+- M2.5 - Authentication UI and token persistence
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -22,7 +21,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const connectButton = document.getElementById("connect-btn");
     const registerButton = document.getElementById("register-btn");
-       console.log("Register button reference:", registerButton);
+    console.log("Register button reference:", registerButton);
     const logoutButton = document.getElementById("logout-btn");
 
     const status = document.getElementById("connection-status");
@@ -45,10 +44,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const USERNAME_KEY = "chat_username";
     const PROTOCOL_KEY = "chat_protocol";
 
-
     // =========================
     // CONTACTS
     // =========================
+
+    function setContactUnread(username, isUnread) {
+        const contact = Array.from(contactsList.children)
+            .find(item => item.dataset.username === username);
+
+        if (contact) {
+            contact.classList.toggle("has-unread", Boolean(isUnread));
+        }
+    }
 
     // Add an online contact to the sidebar.
     function addContact(username) {
@@ -64,10 +71,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const item = document.createElement("li");
 
-        item.textContent = username;
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "contact-name";
+        nameSpan.textContent = username;
+
+        const unreadDot = document.createElement("span");
+        unreadDot.className = "unread-dot";
+        unreadDot.setAttribute("aria-label", "New unseen message");
+
+        item.appendChild(nameSpan);
+        item.appendChild(unreadDot);
+
         item.dataset.username = username;
         item.tabIndex = 0;
         item.setAttribute("role", "button");
+
+        if (ChatView.currentContact === username) {
+            item.classList.add("active");
+        }
 
         function openContact() {
             ChatView.open(username);
@@ -87,7 +108,6 @@ document.addEventListener("DOMContentLoaded", () => {
         contactsList.appendChild(item);
     }
 
-
     // =========================
     // MESSAGE HANDLING
 
@@ -100,6 +120,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
             addContact(message.from);
             ChatView.addMessage(message);
+
+            if (
+                message.from !== ChatView.currentUser &&
+                message.from !== ChatView.currentContact
+            ) {
+                setContactUnread(message.from, true);
+            }
         }
 
         if (message.type === "PRESENCE") {
@@ -134,7 +161,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-
     // =========================
     // SAVE SESSION
 
@@ -145,10 +171,8 @@ document.addEventListener("DOMContentLoaded", () => {
         localStorage.setItem(PROTOCOL_KEY, protocol);
     }
 
-
     // =========================
     // CLEAR SESSION
-
 
     function clearSavedSession() {
 
@@ -158,7 +182,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         authToken = null;
     }
-
 
     // =========================
     // CONNECT TO CHAT
@@ -179,7 +202,6 @@ document.addEventListener("DOMContentLoaded", () => {
         status.textContent = "Connecting...";
 
         connectButton.disabled = false;
-
 
         // -------------------------
         // WEBSOCKET
@@ -204,7 +226,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 chatSection.hidden = false;
             });
 
-
             socket.addEventListener("error", error => {
 
                 console.error("WebSocket error:", error);
@@ -213,7 +234,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 status.textContent = "WebSocket connection failed.";
             });
-
 
             socket.addEventListener("close", event => {
 
@@ -251,7 +271,6 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
 
-
         // -------------------------
         // SSE
 
@@ -274,7 +293,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 loginSection.hidden = true;
                 chatSection.hidden = false;
             };
-
 
             source.onerror = () => {
 
@@ -301,11 +319,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-
-
     // =========================
     // LOGIN
-    
 
     connectButton.addEventListener("click", async () => {
 
@@ -329,7 +344,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         status.textContent = "Logging in...";
 
-
         try {
 
             const response = await fetch("/api/login", {
@@ -346,14 +360,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 })
             });
 
-
             const data = await response.json();
 
             if (!response.ok) {
 
                 throw new Error(data.error || "Login failed.");
             }
-
 
             // Save token and user information.
             saveSession(
@@ -371,7 +383,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 selectedProtocol
             );
 
-
         } catch (error) {
 
             console.error("Login failed:", error);
@@ -385,12 +396,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-
     // =========================
     // REGISTER
-        console.log("Attaching register listener...");
+
+    console.log("Attaching register listener...");
     registerButton.addEventListener("click", async () => {
-        
+
         console.log("Register handler triggered");
 
         const username = usernameInput.value.trim();
@@ -412,35 +423,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
         status.textContent = "Creating account...";
 
-
         try {
-console.log("Sending registration request...", username);
+            console.log("Sending registration request...", username);
 
-const response = await fetch("/api/register", {
-    method: "POST",
-    headers: {
-        "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-        username: username,
-        password: password
-    })
-});
+            const response = await fetch("/api/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    username: username,
+                    password: password
+                })
+            });
 
-console.log("Response received:", response.status);
+            console.log("Response received:", response.status);
 
-const data = await response.json();
+            const data = await response.json();
 
-console.log("Response data:", data);
-
-
-            //const data = await response.json();
+            console.log("Response data:", data);
 
             if (!response.ok) {
 
                 throw new Error(data.error || "Registration failed.");
             }
-
 
             alert("Account created successfully! You can now log in.");
 
@@ -459,7 +465,6 @@ console.log("Response data:", data);
             registerButton.disabled = false;
         }
     });
-
 
     // =========================
     // RESTORE SESSION
@@ -482,7 +487,6 @@ console.log("Response data:", data);
             return;
         }
 
-
         // Restore saved information.
         authToken = savedToken;
 
@@ -491,9 +495,7 @@ console.log("Response data:", data);
         protocolSelect.value =
             savedProtocol || "ws";
 
-
         status.textContent = "Restoring session...";
-
 
         // Connect automatically using the saved token.
         connectToChat(
@@ -502,7 +504,6 @@ console.log("Response data:", data);
             savedProtocol || "ws"
         );
     }
-
 
     // =========================
     // LOGOUT
@@ -523,7 +524,6 @@ console.log("Response data:", data);
             socket.close();
         }
 
-
         // Disconnect SSE.
         if (SSEClient.source) {
 
@@ -533,7 +533,6 @@ console.log("Response data:", data);
 
             source.close();
         }
-
 
         // Remove saved authentication.
         clearSavedSession();
@@ -553,7 +552,6 @@ console.log("Response data:", data);
         status.textContent = "Logged out successfully.";
     });
 
-
     // =========================
     // SEND MESSAGE
     // =========================
@@ -568,7 +566,6 @@ console.log("Response data:", data);
 
         const recipient = recipientInput.value.trim();
         const body = messageInput.value.trim();
-
 
         if (!Protocol.validUsername(recipient)) {
 
@@ -588,9 +585,7 @@ console.log("Response data:", data);
             return;
         }
 
-
         ChatView.open(recipient);
-
 
         try {
 
@@ -598,8 +593,6 @@ console.log("Response data:", data);
 
             let message;
 
-
-    
             // WEBSOCKET MESSAGE
 
             if (activeProtocol === "ws") {
@@ -610,8 +603,6 @@ console.log("Response data:", data);
                 message.from = ChatView.currentUser;
             }
 
-
-            
             // SSE MESSAGE
 
             else {
@@ -638,14 +629,12 @@ console.log("Response data:", data);
                 };
             }
 
-
             // Display outgoing message.
             ChatView.addMessage(message);
 
             messageInput.value = "";
 
             messageInput.focus();
-
 
         } catch (error) {
 
@@ -668,10 +657,8 @@ console.log("Response data:", data);
         }
     }
 
-
     // Send button.
     sendButton.addEventListener("click", sendMessage);
-
 
     // Enter sends a message.
     messageInput.addEventListener("keydown", event => {
@@ -683,7 +670,6 @@ console.log("Response data:", data);
             sendMessage();
         }
     });
-
 
     // Open selected conversation.
     recipientInput.addEventListener("change", () => {
@@ -698,7 +684,6 @@ console.log("Response data:", data);
             ChatView.open(recipient);
         }
     });
-
 
     // =========================
     // START APPLICATION
