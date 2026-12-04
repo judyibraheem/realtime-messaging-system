@@ -47,6 +47,8 @@ async def websocket_endpoint(websocket: WebSocket):
         return
 
     # Reject duplicate connections
+    print("NEW CONNECTION ATTEMPT:", user)
+    print("CURRENT ONLINE USERS:", list(manager.online.keys()))
     if user in manager.online:
         await websocket.accept()
 
