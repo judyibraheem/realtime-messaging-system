@@ -1,6 +1,4 @@
-
 /*
-
  * Chat View
  *
  * Manages separate conversations for different contacts.
@@ -37,6 +35,17 @@ const ChatView = {
             "Chat with " + contact;
 
         document.getElementById("recipient").value = contact;
+
+        const contactsList = document.getElementById("online-users");
+        if (contactsList) {
+            Array.from(contactsList.children).forEach(item => {
+                const isSelected = item.dataset.username === contact;
+                item.classList.toggle("active", isSelected);
+                if (isSelected) {
+                    item.classList.remove("has-unread");
+                }
+            });
+        }
 
         this.render();
     },

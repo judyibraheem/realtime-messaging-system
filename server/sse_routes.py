@@ -5,6 +5,8 @@ from fastapi.responses import JSONResponse
 from server import protocol
 from server.connection_manager import manager
 from server.metrics import metrics
+from server.auth import verify_token
+
 
 import asyncio
 import json
@@ -16,13 +18,28 @@ router = APIRouter(tags=["SSE"])
 
 
 @router.post("/api/messages")
-async def post_message(request: Request, x_user: str | None = Header(default=None)):
+async def post_message(request: Request, authorization: str | None = Header(default=None)):
     """Receive one chat message over HTTP POST (protocol B, sending side)."""
-    # 1. Who is sending? Only users with an open SSE stream may send.
-    if x_user is None or manager.protocol.get(x_user) != "B":
+    # 1. Check the Authorization header and verify the token.
+    if authorization is None or not authorization.startswith("Bearer "):
         return JSONResponse(
             status_code=401,
-            content=protocol.make_error("not connected", None),
+            content=protocol.make_error("Invalid token", None)
+        )
+
+    token = authorization[len("Bearer "):]
+    user = verify_token(token)
+
+    if user is None:
+        return JSONResponse(
+            status_code=401,
+            content=protocol.make_error("Invalid token", None)
+        )
+
+    if manager.protocol.get(user) != "B":
+        return JSONResponse(
+            status_code=401,
+            content=protocol.make_error("Not connected", None)
         )
 
     # 2. Read the raw body ourselves, because validate() wants raw text.
@@ -40,7 +57,7 @@ async def post_message(request: Request, x_user: str | None = Header(default=Non
         )
 
     # 4. The server decides who the sender is, then hands off to the manager.
-    msg["from"] = x_user
+    msg["from"] = user
     delivered = await manager.route(msg)  # False if the recipient is offline
     return {"ok": delivered, "id": msg["id"]}
 
@@ -60,7 +77,15 @@ class SSESender:
 
 
 @router.get("/api/stream")
-async def stream(user: str):
+async def stream(token: str):
+    user = verify_token(token)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+    
     """Open the SSE stream for one user (protocol B, receiving side)."""
     if user in manager.online:
         raise HTTPException(
