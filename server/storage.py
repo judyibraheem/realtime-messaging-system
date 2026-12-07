@@ -15,6 +15,7 @@ Every function opens its own short connection (no shared connection, so no
 "database is locked" surprises) and uses ? placeholders only, never f-strings,
 which prevents SQL injection.
 """
+import os
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -22,7 +23,7 @@ from contextlib import contextmanager
 from server.protocol import VERSION
 
 # Tests change this to a separate file (storage.DB_PATH = "test.db").
-DB_PATH = "chat.db"
+DB_PATH = os.environ.get("CHAT_DB", "chat.db")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
