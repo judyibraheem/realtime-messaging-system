@@ -84,3 +84,12 @@ def test_data_survives_reopening_the_database():
     # every function opens its own connection, so this is a fresh one
     assert storage.get_message("m1")["body"] == "hi"
     assert storage.next_seq("ahmed|sondos") == 2
+
+
+def test_get_peers_lists_every_conversation_partner_once():
+    storage.save_message(make("m1"))                                   # sondos -> ahmed
+    storage.save_message(make("m2", sender="ahmed", receiver="sondos"))
+    storage.save_message(make("m3", sender="omar", receiver="sondos"))
+    storage.save_message(make("m4", sender="omar", receiver="ahmed"))
+    assert sorted(storage.get_peers("sondos")) == ["ahmed", "omar"]
+    assert storage.get_peers("nobody") == []

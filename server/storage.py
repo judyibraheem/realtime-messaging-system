@@ -179,3 +179,14 @@ def get_history(user_a, user_b, limit=100):
             (conv, limit),
         ).fetchall()
     return [_row_to_dict(r) for r in reversed(rows)]
+
+
+def get_peers(user):
+    """Usernames this user has a conversation with (sent or received)."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT CASE WHEN sender = ? THEN receiver ELSE sender END "
+            "FROM messages WHERE sender = ? OR receiver = ?",
+            (user, user, user),
+        ).fetchall()
+    return [r[0] for r in rows]
