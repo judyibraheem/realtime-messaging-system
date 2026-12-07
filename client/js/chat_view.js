@@ -1,3 +1,4 @@
+
 /*
  * Chat View
  *
@@ -19,6 +20,10 @@ const ChatView = {
     // Set the username of this client.
     setCurrentUser(username) {
         this.currentUser = username;
+
+        // Clear the in-memory conversations when switching accounts.
+        this.conversations = {};
+        this.currentContact = null;
     },
 
     // Open a conversation with a specific contact.
@@ -37,10 +42,13 @@ const ChatView = {
         document.getElementById("recipient").value = contact;
 
         const contactsList = document.getElementById("online-users");
+
         if (contactsList) {
             Array.from(contactsList.children).forEach(item => {
                 const isSelected = item.dataset.username === contact;
+
                 item.classList.toggle("active", isSelected);
+
                 if (isSelected) {
                     item.classList.remove("has-unread");
                 }
@@ -50,7 +58,7 @@ const ChatView = {
         this.render();
     },
 
-    // Add a message to the correct conversation.
+    // Add one new message without creating duplicates.
     addMessage(msg) {
         if (!msg || msg.type !== "MSG") return;
 
@@ -64,7 +72,7 @@ const ChatView = {
             this.conversations[contact] = [];
         }
 
-        // Prevent duplicate messages when an ID is available.
+        // Prevent duplicate messages using their IDs.
         if (msg.id && this.conversations[contact].some(
             existing => existing.id === msg.id
         )) {
@@ -72,6 +80,60 @@ const ChatView = {
         }
 
         this.conversations[contact].push(msg);
+
+        // Keep messages in conversation sequence order when available.
+        this.conversations[contact].sort((a, b) => {
+            if (Number.isInteger(a.seq) && Number.isInteger(b.seq)) {
+                return a.seq - b.seq;
+            }
+
+            return 0;
+        });
+
+        if (this.currentContact === contact) {
+            this.render();
+        }
+    },
+
+    // Merge messages retrieved from the database.
+    // Existing live messages are preserved.
+    mergeHistory(contact, messages) {
+
+        if (!contact || !Array.isArray(messages)) return;
+
+        if (!this.conversations[contact]) {
+            this.conversations[contact] = [];
+        }
+
+        const conversation = this.conversations[contact];
+
+        const existingIds = new Set(
+            conversation.map(msg => msg.id)
+        );
+
+        messages.forEach(msg => {
+
+            if (!msg || msg.type !== "MSG") return;
+
+            // Only add messages that aren't already displayed.
+            if (!existingIds.has(msg.id)) {
+                conversation.push(msg);
+                existingIds.add(msg.id);
+            }
+        });
+
+        // Display the conversation in sequence order.
+        conversation.sort((a, b) => {
+
+            if (
+                Number.isInteger(a.seq) &&
+                Number.isInteger(b.seq)
+            ) {
+                return a.seq - b.seq;
+            }
+
+            return 0;
+        });
 
         if (this.currentContact === contact) {
             this.render();
@@ -93,6 +155,7 @@ const ChatView = {
     // Draw the messages for the selected contact.
     render() {
         const container = document.getElementById("messages");
+
         container.replaceChildren();
 
         if (!this.currentContact) return;
@@ -101,6 +164,7 @@ const ChatView = {
             this.conversations[this.currentContact] || [];
 
         history.forEach(msg => {
+
             const bubble = document.createElement("div");
 
             const isSent = msg.from === this.currentUser;
@@ -115,6 +179,7 @@ const ChatView = {
             time.className = "message-time";
 
             const timestamp = Number(msg.ts);
+
             time.textContent = Number.isFinite(timestamp)
                 ? new Date(timestamp).toLocaleTimeString(
                     [], { hour: "2-digit", minute: "2-digit" }
@@ -123,6 +188,7 @@ const ChatView = {
 
             bubble.appendChild(text);
             bubble.appendChild(time);
+
             container.appendChild(bubble);
         });
 
