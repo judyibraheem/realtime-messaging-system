@@ -1,93 +1,231 @@
 """sse_routes.py - Protocol B: HTTP POST for sending, SSE for receiving."""
-from fastapi import APIRouter, Header, Request, HTTPException
-from fastapi.responses import JSONResponse
-
-from server import protocol
-from server.connection_manager import manager
-from server.metrics import metrics
 
 import asyncio
 import json
 
+from fastapi import APIRouter, Header, Request, HTTPException
+from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
+
+from server import protocol
+from server.connection_manager import manager
+from server.metrics import metrics
+from server.auth import verify_token
+from server.delivery import handle_incoming, handle_sync
+from server.protocol import valid_username
+from server import storage
 
 
 router = APIRouter(tags=["SSE"])
 
 
 @router.post("/api/messages")
-async def post_message(request: Request, x_user: str | None = Header(default=None)):
-    """Receive one chat message over HTTP POST (protocol B, sending side)."""
-    # 1. Who is sending? Only users with an open SSE stream may send.
-    if x_user is None or manager.protocol.get(x_user) != "B":
+async def post_message(
+    request: Request,
+    authorization: str | None = Header(default=None)
+):
+    """Receive one chat message over HTTP POST."""
+
+    if authorization is None or not authorization.startswith("Bearer "):
         return JSONResponse(
             status_code=401,
-            content=protocol.make_error("not connected", None),
+            content=protocol.make_error("Invalid token", None)
         )
 
-    # 2. Read the raw body ourselves, because validate() wants raw text.
+    token = authorization[len("Bearer "):]
+    user = verify_token(token)
+
+    if user is None:
+        return JSONResponse(
+            status_code=401,
+            content=protocol.make_error("Invalid token", None)
+        )
+
+    if manager.protocol.get(user) != "B":
+        return JSONResponse(
+            status_code=401,
+            content=protocol.make_error("Not connected", None)
+        )
+
     raw_bytes = await request.body()
     raw = raw_bytes.decode("utf-8", errors="replace")
+
     metrics.record("message_in", "B", len(raw_bytes))
 
-    # 3. Validate. validate() never raises: it returns (msg, None) or (None, reason).
     msg, reason = protocol.validate(raw)
+
     if reason is not None:
         metrics.record("error", "B", 0)
         return JSONResponse(
             status_code=400,
-            content=protocol.make_error(reason, None),
+            content=protocol.make_error(reason, None)
         )
 
-    # 4. The server decides who the sender is, then hands off to the manager.
-    msg["from"] = x_user
-    delivered = await manager.route(msg)  # False if the recipient is offline
-    return {"ok": delivered, "id": msg["id"]}
-
-
+    # M3 handles sender identity, storage, duplicate detection and ACK.
+    ack = await handle_incoming(msg, user)
+    return ack
 
 
 class SSESender:
-    """What the manager sees for a protocol B user: it only needs send()."""
+    """Queue messages for a user's SSE connection."""
 
     def __init__(self):
         self.queue = asyncio.Queue()
 
     async def send(self, msg):
-        """Called by the manager; queues the message for the SSE generator."""
         await self.queue.put(msg)
-        metrics.record("message_out", "B", len(json.dumps(msg).encode("utf-8")))
+
+        metrics.record(
+            "message_out",
+            "B",
+            len(json.dumps(msg).encode("utf-8"))
+        )
 
 
 @router.get("/api/stream")
-async def stream(user: str):
-    """Open the SSE stream for one user (protocol B, receiving side)."""
+async def stream(
+    token: str,
+    sync: str = "{}",
+    last_event_id: str | None = Header(
+        default=None,
+        alias="Last-Event-ID"
+    )
+):
+    """Open an SSE stream and synchronize missed messages."""
+
+    user = verify_token(token)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+
     if user in manager.online:
         raise HTTPException(
             status_code=409,
             detail="Username already connected"
         )
 
+    # Parse the per-conversation sequence numbers from the client.
+    try:
+        last = json.loads(sync)
+
+        if not isinstance(last, dict):
+            last = {}
+
+    except (json.JSONDecodeError, TypeError):
+        last = {}
+
+    # EventSource sends this header automatically on its own reconnects.
+    # We log it, but use the per-conversation map for actual synchronization
+    # because sequence numbers are not global across conversations.
+    print("SSE RECONNECT Last-Event-ID:", last_event_id)
+    print("SSE SYNC STATE:", last)
+
     sender = SSESender()
-    await manager.connect(user, sender, "B")  # also broadcasts PRESENCE
+
+    await manager.connect(user, sender, "B")
     metrics.record("connect", "B")
+
+    try:
+        # Retrieve missed messages from M3.
+        # Any new live messages arriving now are placed in sender.queue.
+        sync_messages = await handle_sync(user, last)
+
+        # Tell the newly connected user who is already online.
+        for other in list(manager.online):
+            if other != user:
+                await sender.send({
+                    "v": 1,
+                    "type": "PRESENCE",
+                    "user": other,
+                    "online": True
+                })
+
+    except Exception:
+        if manager.online.get(user) is sender:
+            await manager.disconnect(user)
+
+        metrics.record("disconnect", "B")
+        raise
+
     async def event_generator():
-        
+
+        # Prevent messages found during synchronization from being
+        # delivered a second time if they are also in the live queue.
+        sent_ids = set()
+
         try:
-            # Tell the new user who is already online
-            for other in list(manager.online):
-                if other != user:
-                    await sender.send(
-                        {"v": 1, "type": "PRESENCE", "user": other, "online": True}
-                    )
+            # STEP 1: Send missed messages first.
+            for msg in sync_messages:
+
+                sent_ids.add(msg["id"])
+
+                yield {
+                    "id": str(msg["seq"]),
+                    "event": msg["type"],
+                    "data": json.dumps(msg)
+                }
+
+            # STEP 2: Send new live messages.
             while True:
+
                 msg = await sender.queue.get()
-                yield {"event": msg["type"], "data": json.dumps(msg)}
+
+                if msg["type"] == "MSG":
+
+                    if msg["id"] in sent_ids:
+                        continue
+
+                    sent_ids.add(msg["id"])
+
+                    yield {
+                        "id": str(msg["seq"]),
+                        "event": msg["type"],
+                        "data": json.dumps(msg)
+                    }
+
+                else:
+                    # PRESENCE and ERROR events have no conversation seq.
+                    yield {
+                        "event": msg["type"],
+                        "data": json.dumps(msg)
+                    }
+
         finally:
-            # Only remove the user if this stream is still the registered one,
-            # so an old stream cannot remove a newer reconnection.
+            # An old stream must not disconnect a newer connection.
             if manager.online.get(user) is sender:
                 await manager.disconnect(user)
+
             metrics.record("disconnect", "B")
 
     return EventSourceResponse(event_generator(), ping=15)
+
+
+
+@router.get("/api/history/{peer}")
+async def get_chat_history(
+    peer: str,
+    authorization: str | None = Header(default=None)
+):
+    """Return previous messages between the logged-in user and a contact."""
+
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    token = authorization[len("Bearer "):]
+    user = verify_token(token)
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    if not valid_username(peer) or peer == user:
+        raise HTTPException(status_code=400, detail="Invalid contact")
+
+    # Retrieve the last 100 messages, oldest first.
+    messages = storage.get_history(user, peer)
+
+    return {"messages": [
+        storage.to_wire(message) for message in messages
+    ]}
