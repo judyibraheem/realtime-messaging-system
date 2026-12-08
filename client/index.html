@@ -80,6 +80,54 @@
 
                     <h3>Settings</h3>
 
+                    <!-- M1.5 - Encryption Settings -->
+                    <div id="encryption-section"
+                         style="margin: 12px 0;">
+
+                        <label for="encryption-toggle">
+
+                            <input
+                                id="encryption-toggle"
+                                type="checkbox"
+                            >
+
+                            Enable encryption
+
+                        </label>
+
+                        <div id="passphrase-section"
+                             style="margin-top: 10px;"
+                             hidden>
+
+                            <label for="encryption-passphrase">
+                                Shared passphrase
+                            </label>
+
+                            <input
+                                id="encryption-passphrase"
+                                type="password"
+                                placeholder="Enter shared passphrase"
+                                autocomplete="off"
+                                spellcheck="false"
+                                style="width: 100%; box-sizing: border-box;"
+                            >
+
+                            <small>
+                                Both users must use the same passphrase.
+                            </small>
+
+                        </div>
+
+                        <p id="encryption-status"
+                           style="font-size: 12px; margin-top: 8px;"
+                           aria-live="polite">
+
+                            Encryption disabled
+
+                        </p>
+
+                    </div>
+
                     <button id="logout-btn" type="button">
                         Logout
                     </button>

@@ -1,45 +1,33 @@
 
+"""
+Protocol A: WebSocket messaging.
+
+Supports authentication, ACKs, synchronization,
+message validation and encrypted messages.
+"""
+
+import json
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
 from server.connection_manager import manager
 from server.auth import verify_token
 from server.delivery import handle_incoming, handle_sync
 from server.metrics import metrics
-from server.protocol import VERSION
-import json
+from server.protocol import VERSION, validate, make_error
+
 
 router = APIRouter(tags=["WebSocket"])
 
 
-# M1.3 - Protocol A reliability integration
-async def process_reliable_message(message, user, sender):
-
-    if message["type"] == "MSG":
-
-        # Use the authenticated sender identity.
-        message["from"] = user
-
-        # Store, prevent duplicates and forward.
-        response = await handle_incoming(message, user)
-
-        # Return ACK or ERROR.
-        await sender.send(response)
-
-    elif message["type"] == "SYNC":
-
-        # Retrieve missed messages.
-        messages = await handle_sync(
-            user,
-            message["last"]
-        )
-
-        # Send messages in the order returned by delivery.py.
-        for msg in messages:
-            await sender.send(msg)
-
+# =========================
+# WEBSOCKET SENDER
+# =========================
 
 class WebSocketSender:
 
     def __init__(self, websocket):
+
         self.websocket = websocket
 
     async def send(self, msg):
@@ -53,223 +41,246 @@ class WebSocketSender:
         )
 
 
+# =========================
+# PROCESS VALID MESSAGE
+# =========================
+
+async def process_client_message(user, sender, msg):
+
+    message_type = msg.get("type")
+
+    if message_type == "MSG":
+
+        # Member 3 handles storage, deduplication,
+        # sequence numbers and message forwarding.
+
+        response = await handle_incoming(msg, user)
+
+        await sender.send(response)
+
+    elif message_type == "SYNC":
+
+        # Retrieve messages missed while offline.
+
+        messages = await handle_sync(
+            user,
+            msg.get("last", {})
+        )
+
+        for message in messages:
+
+            await sender.send(message)
+
+
+# =========================
+# WEBSOCKET ENDPOINT
+# =========================
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
 
-    # M2 - Token authentication.
     token = websocket.query_params.get("token")
 
     user = verify_token(token) if token else None
 
-    # Reject invalid or missing tokens.
+    # Reject invalid authentication.
+
     if user is None:
 
         await websocket.accept()
 
-        await websocket.send_json({
-            "v": VERSION,
-            "type": "ERROR",
-            "reason": "Invalid or missing token"
-        })
+        await websocket.send_json(
+            make_error("Invalid token", None)
+        )
 
         await websocket.close(code=1008)
+
         return
 
-    # Reject duplicate connections.
-    print("NEW CONNECTION ATTEMPT:", user)
-    print("CURRENT ONLINE USERS:", list(manager.online.keys()))
+    # Prevent duplicate connections.
 
     if user in manager.online:
 
         await websocket.accept()
 
-        await websocket.send_json({
-            "v": VERSION,
-            "type": "ERROR",
-            "reason": "Username already connected"
-        })
+        await websocket.send_json(
+            make_error(
+                "Username already connected",
+                None
+            )
+        )
 
         await websocket.close(code=1008)
+
         return
 
     await websocket.accept()
 
     sender = WebSocketSender(websocket)
 
+    connected = False
+
     try:
 
         await manager.connect(user, sender, "A")
 
+        connected = True
+
         metrics.record("connect", "A")
 
-        print("AFTER CONNECT:", list(manager.online.keys()))
+        # Send existing online users.
 
-        # Tell the new user who is already online.
-        for online_user in list(manager.online.keys()):
+        for other in list(manager.online):
 
-            if online_user != user:
+            if other != user:
 
                 await sender.send({
+
                     "v": VERSION,
+
                     "type": "PRESENCE",
-                    "user": online_user,
+
+                    "user": other,
+
                     "online": True
                 })
 
+        # =========================
+        # RECEIVE MESSAGES
+        # =========================
+
         while True:
+
+            raw = await websocket.receive_text()
+
+            metrics.record(
+                "message_in",
+                "A",
+                len(raw.encode("utf-8"))
+            )
 
             try:
 
-                message = await websocket.receive_json()
+                msg = json.loads(raw)
 
-                metrics.record(
-                    "message_in",
-                    "A",
-                    len(json.dumps(message).encode("utf-8"))
+            except (ValueError, TypeError):
+
+                metrics.record("error", "A", 0)
+
+                await sender.send(
+                    make_error("bad JSON", None)
                 )
 
-            except json.JSONDecodeError:
+                continue
 
-                metrics.record("error", "A")
+            if not isinstance(msg, dict):
 
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "invalid JSON"
-                })
+                await sender.send(
+                    make_error(
+                        "message must be a JSON object",
+                        None
+                    )
+                )
 
                 continue
 
-            # Validate JSON object.
-            if not isinstance(message, dict):
+            ref_id = msg.get("id")
 
-                metrics.record("error", "A")
+            if not isinstance(ref_id, str):
 
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "message must be a JSON object"
-                })
+                ref_id = None
 
-                continue
-
-            # Validate protocol version.
             if (
-                type(message.get("v")) is not int
-                or message["v"] != VERSION
+                type(msg.get("v")) is not int
+                or msg["v"] != VERSION
             ):
 
-                metrics.record("error", "A")
-
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "unsupported protocol version"
-                })
+                await sender.send(
+                    make_error(
+                        "unsupported version",
+                        ref_id
+                    )
+                )
 
                 continue
 
-            # M1.3 - Synchronization requests.
-            if message.get("type") == "SYNC":
+            message_type = msg.get("type")
 
-                if not isinstance(message.get("last"), dict):
+            # =========================
+            # SYNCHRONIZATION
+            # =========================
 
-                    metrics.record("error", "A")
+            if message_type == "SYNC":
 
-                    await sender.send({
-                        "v": VERSION,
-                        "type": "ERROR",
-                        "reason": "invalid SYNC fields"
-                    })
+                last = msg.get("last")
+
+                if not isinstance(last, dict):
+
+                    await sender.send(
+                        make_error(
+                            "invalid sync state",
+                            None
+                        )
+                    )
 
                     continue
 
-                await process_reliable_message(
-                    message,
+                await process_client_message(
                     user,
-                    sender
+                    sender,
+                    msg
                 )
 
                 continue
 
-            # Reject unsupported message types.
-            if message.get("type") != "MSG":
+            # =========================
+            # CHAT MESSAGE
+            # =========================
 
-                metrics.record("error", "A")
+            if message_type != "MSG":
 
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "unsupported message type"
-                })
-
-                continue
-
-            # Check required fields.
-            required_fields = [
-                "v", "type", "id", "to", "body", "ts"
-            ]
-
-            if any(
-                field not in message
-                for field in required_fields
-            ):
-
-                metrics.record("error", "A")
-
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "missing required fields"
-                })
+                await sender.send(
+                    make_error(
+                        "unsupported message type",
+                        ref_id
+                    )
+                )
 
                 continue
 
-            # Validate message fields.
-            if (
-                not isinstance(message["id"], str)
-                or not message["id"]
-                or not isinstance(message["to"], str)
-                or not (3 <= len(message["to"]) <= 20)
-                or not message["to"].isascii()
-                or not message["to"].isalnum()
-                or not isinstance(message["body"], str)
-                or not (1 <= len(message["body"]) <= 2000)
-                or type(message["ts"]) not in (int, float)
-            ):
+            # Use the same validation as Protocol B.
+            # Supports plaintext and encrypted bodies.
 
-                metrics.record("error", "A")
+            validated_msg, reason = validate(raw)
 
-                await sender.send({
-                    "v": VERSION,
-                    "type": "ERROR",
-                    "reason": "invalid message fields"
-                })
+            if reason is not None:
+
+                metrics.record("error", "A", 0)
+
+                await sender.send(
+                    make_error(reason, ref_id)
+                )
 
                 continue
 
-            # M1.3 - Reliable message delivery.
-            await process_reliable_message(
-                message,
+            await process_client_message(
                 user,
-                sender
+                sender,
+                validated_msg
             )
 
     except WebSocketDisconnect:
 
-        print(f"{user} disconnected from WebSocket")
+        pass
 
     finally:
+
+        # An old socket must not disconnect a newer one.
 
         if manager.online.get(user) is sender:
 
             await manager.disconnect(user)
 
+        if connected:
+
             metrics.record("disconnect", "A")
-
-        print("DISCONNECTING:", user)
-
-        print(
-            "ONLINE AFTER CLEANUP:",
-            list(manager.online.keys())
-        )
