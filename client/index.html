@@ -1,8 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>Real-Time Messaging System</title>
 
@@ -22,6 +24,7 @@
         <section id="login-section" class="auth-section">
 
             <h2>Welcome to Chat</h2>
+
             <p class="auth-subtitle">
                 Login to your account or create a new one.
             </p>
@@ -42,7 +45,9 @@
                     autocomplete="current-password"
                 >
 
-                <label for="protocol-select">Connection Protocol</label>
+                <label for="protocol-select">
+                    Connection Protocol
+                </label>
 
                 <select id="protocol-select">
                     <option value="ws">WebSocket</option>
@@ -72,18 +77,70 @@
             <aside class="sidebar">
 
                 <section id="settings-section">
+
                     <h3>Settings</h3>
+
+                    <!-- M1.5 - Encryption Settings -->
+                    <div id="encryption-section"
+                         style="margin: 12px 0;">
+
+                        <label for="encryption-toggle">
+
+                            <input
+                                id="encryption-toggle"
+                                type="checkbox"
+                            >
+
+                            Enable encryption
+
+                        </label>
+
+                        <div id="passphrase-section"
+                             style="margin-top: 10px;"
+                             hidden>
+
+                            <label for="encryption-passphrase">
+                                Shared passphrase
+                            </label>
+
+                            <input
+                                id="encryption-passphrase"
+                                type="password"
+                                placeholder="Enter shared passphrase"
+                                autocomplete="off"
+                                spellcheck="false"
+                                style="width: 100%; box-sizing: border-box;"
+                            >
+
+                            <small>
+                                Both users must use the same passphrase.
+                            </small>
+
+                        </div>
+
+                        <p id="encryption-status"
+                           style="font-size: 12px; margin-top: 8px;"
+                           aria-live="polite">
+
+                            Encryption disabled
+
+                        </p>
+
+                    </div>
 
                     <button id="logout-btn" type="button">
                         Logout
                     </button>
+
                 </section>
 
                 <!-- Contacts -->
                 <section id="contacts-section">
+
                     <h3>Contacts</h3>
 
                     <ul id="online-users"></ul>
+
                 </section>
 
             </aside>
@@ -92,9 +149,11 @@
             <section class="conversation">
 
                 <header class="conversation-header">
+
                     <h2 id="chat-title">
                         Select a contact
                     </h2>
+
                 </header>
 
                 <!-- Messages -->
@@ -131,8 +190,14 @@
 
     </div>
 
-    <!-- JavaScript Files -->
+    <!-- M1.4 - Encryption libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl/1.0.3/nacl.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl-util/0.15.1/nacl-util.min.js"></script>
 
+    <!-- M1.4 - Encryption functions -->
+    <script src="js/crypto.js"></script>
+
+    <!-- Existing project scripts -->
     <script src="js/settings.js"></script>
     <script src="js/protocol.js"></script>
     <script src="js/sse_client.js"></script>

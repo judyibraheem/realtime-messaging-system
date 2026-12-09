@@ -89,3 +89,20 @@ async def handle_sync(user, last):
         for row in storage.get_after(conv, wanted.get(peer, 0)):
             messages.append(storage.to_wire(row))
     return messages
+
+
+async def handle_history(user, peer):
+    """Return all stored messages between the user and one contact."""
+
+    if not valid_username(peer) or peer == user:
+        return []
+
+    conv = storage.conv_id(user, peer)
+
+    # Retrieve the conversation from its beginning.
+    rows = storage.get_after(conv, 0)
+
+    return [storage.to_wire(row) for row in rows]
+
+
+

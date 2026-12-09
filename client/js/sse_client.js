@@ -1,70 +1,272 @@
 
-/* sse_client.js - Protocol B:
-   EventSource receives messages, HTTP POST sends messages. */
+/*
+ * sse_client.js - Protocol B
+ *
+ * EventSource receives messages.
+ * HTTP POST sends messages.
+ *
+ * Supports:
+ * - Authentication
+ * - Automatic retries
+ * - Sequence tracking
+ * - Synchronization
+ * - Duplicate prevention
+ * - Encryption metadata
+ * - Performance benchmarking
+ */
 
 const SSEClient = (() => {
+
     let source = null;
+
     let user = null;
+    let username = null;
+
     let handler = null;
     let retryTimer = null;
-    let lastEventId = "";
 
-    // StatusBar may not be loaded yet.
+    let lastSeqByPeer = {};
+
+    let seenSeqByPeer = {};
+
     const status = typeof StatusBar !== "undefined"
         ? StatusBar
         : { online() {}, offline() {} };
 
 
-    // Connect to the SSE stream.
-    function connect(token, onMessage) {
+    // =========================
+    // LOAD SYNCHRONIZATION STATE
+    // =========================
 
-        // Load the saved event ID when switching users.
-        if (user !== token) {
-            lastEventId =
-                localStorage.getItem("sse_last_event_" + token) || "";
+    function loadSyncState(currentUsername) {
+
+        try {
+
+            lastSeqByPeer = JSON.parse(
+                localStorage.getItem(
+                    "sse_sync_" + currentUsername
+                ) || "{}"
+            );
+
+            seenSeqByPeer = JSON.parse(
+                localStorage.getItem(
+                    "sse_seen_" + currentUsername
+                ) || "{}"
+            );
+
+        } catch (err) {
+
+            lastSeqByPeer = {};
+
+            seenSeqByPeer = {};
+        }
+
+        if (
+            !lastSeqByPeer ||
+            typeof lastSeqByPeer !== "object" ||
+            Array.isArray(lastSeqByPeer)
+        ) {
+
+            lastSeqByPeer = {};
+        }
+
+        if (
+            !seenSeqByPeer ||
+            typeof seenSeqByPeer !== "object" ||
+            Array.isArray(seenSeqByPeer)
+        ) {
+
+            seenSeqByPeer = {};
+        }
+    }
+
+
+    // =========================
+    // SAVE SYNCHRONIZATION STATE
+    // =========================
+
+    function saveSyncState() {
+
+        if (!username) return;
+
+        localStorage.setItem(
+            "sse_sync_" + username,
+            JSON.stringify(lastSeqByPeer)
+        );
+
+        localStorage.setItem(
+            "sse_seen_" + username,
+            JSON.stringify(seenSeqByPeer)
+        );
+    }
+
+
+    // =========================
+    // RECORD SEQUENCE NUMBER
+    // =========================
+
+    function markSequence(peer, seq) {
+
+        if (!Number.isInteger(seq) || seq < 1) {
+
+            return false;
+        }
+
+        const last = lastSeqByPeer[peer] || 0;
+
+        // Ignore already processed sequences.
+
+        if (seq <= last) {
+
+            return false;
+        }
+
+        const seen = new Set(
+            seenSeqByPeer[peer] || []
+        );
+
+        if (seen.has(seq)) {
+
+            return false;
+        }
+
+        seen.add(seq);
+
+        let next = last;
+
+        // Advance without skipping missing messages.
+
+        while (seen.has(next + 1)) {
+
+            next++;
+
+            seen.delete(next);
+        }
+
+        lastSeqByPeer[peer] = next;
+
+        seenSeqByPeer[peer] =
+            [...seen].sort((a, b) => a - b);
+
+        saveSyncState();
+
+        return true;
+    }
+
+
+    // =========================
+    // REMEMBER MESSAGE SEQUENCE
+    // =========================
+
+    function rememberSequence(msg) {
+
+        if (
+            msg.type !== "MSG" ||
+            !Number.isInteger(msg.seq)
+        ) {
+
+            return true;
+        }
+
+        const peer = msg.from === username
+            ? msg.to
+            : msg.from;
+
+        return markSequence(peer, msg.seq);
+    }
+
+
+    // =========================
+    // CONNECT TO SSE STREAM
+    // =========================
+
+    function connect(token, onMessage, currentUsername) {
+
+        if (username !== currentUsername) {
+
+            loadSyncState(currentUsername);
         }
 
         close();
 
         user = token;
+
+        username = currentUsername;
+
         handler = onMessage;
 
+        const syncParameter = encodeURIComponent(
+            JSON.stringify(lastSeqByPeer)
+        );
+
         const url =
-            "/api/stream?token=" + encodeURIComponent(token) +
-            "&lastEventId=" + encodeURIComponent(lastEventId);
+            "/api/stream?token=" +
+            encodeURIComponent(token) +
+            "&sync=" +
+            syncParameter;
 
         source = new EventSource(url);
 
-        source.onopen = () => status.online();
+        source.onopen = () => {
+
+            status.online();
+        };
 
         source.onerror = () => {
+
             status.offline();
 
-            // Retry manually if EventSource permanently closes.
-            if (source && source.readyState === EventSource.CLOSED) {
+            // EventSource normally reconnects automatically.
+
+            if (
+                source &&
+                source.readyState === EventSource.CLOSED
+            ) {
+
+                clearTimeout(retryTimer);
+
                 retryTimer = setTimeout(() => {
-                    connect(user, handler);
+
+                    connect(
+                        user,
+                        handler,
+                        username
+                    );
+
                 }, 2000);
             }
         };
 
+
         // Listen for server event types.
+
         for (const type of ["MSG", "PRESENCE", "ERROR"]) {
+
             source.addEventListener(type, event => {
 
-                // Save the last event ID.
-                if (event.lastEventId) {
-                    lastEventId = event.lastEventId;
-
-                    localStorage.setItem(
-                        "sse_last_event_" + user,
-                        lastEventId
-                    );
-                }
-
                 try {
-                    handler(JSON.parse(event.data));
+
+                    const msg = JSON.parse(event.data);
+
+                    // Ignore duplicate messages.
+
+                    if (msg.type === "MSG") {
+
+                        const isNew = rememberSequence(msg);
+
+                        if (!isNew) {
+
+                            return;
+                        }
+                    }
+
+                    // Encryption metadata is preserved.
+                    // Decryption happens in ChatView.
+
+                    handler(msg);
+
                 } catch (err) {
+
                     console.error(
                         "Bad event from server:",
                         event.data,
@@ -76,85 +278,154 @@ const SSEClient = (() => {
     }
 
 
-    // Normal chat sending with retries.
-    async function send(to, body, onAck = null) {
+    // =========================
+    // SEND MESSAGE WITH RETRIES
+    // =========================
 
-        const msg = Protocol.makeMsg(to, body);
+    async function send(
+        to,
+        body,
+        onAck = null,
+        enc = false,
+        nonce = null
+    ) {
+
+        // Create the message once.
+        // Retries reuse the same ID and ciphertext.
+
+        const msg = Protocol.makeMsg(
+            to,
+            body,
+            enc,
+            nonce
+        );
 
         const MAX_RETRIES = 3;
+
         const TIMEOUT = 3000;
 
-        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        const token = user;
+
+        for (
+            let attempt = 0;
+            attempt <= MAX_RETRIES;
+            attempt++
+        ) {
+
+            const controller = new AbortController();
+
+            const timeout = setTimeout(() => {
+
+                controller.abort();
+
+            }, TIMEOUT);
+
             try {
-                const controller = new AbortController();
 
-                const timeout = setTimeout(
-                    () => controller.abort(),
-                    TIMEOUT
-                );
+                const res = await fetch("/api/messages", {
 
-                let res;
+                    method: "POST",
 
-                try {
-                    res = await fetch("/api/messages", {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization": "Bearer " + user
-                        },
-                        body: JSON.stringify(msg),
-                        signal: controller.signal
-                    });
-                } finally {
-                    clearTimeout(timeout);
-                }
+                    headers: {
+
+                        "Content-Type": "application/json",
+
+                        "Authorization": "Bearer " + token
+                    },
+
+                    body: JSON.stringify(msg),
+
+                    signal: controller.signal
+                });
 
                 if (!res.ok) {
-                    throw new Error("HTTP error: " + res.status);
+
+                    throw new Error(
+                        "HTTP error: " + res.status
+                    );
                 }
 
                 const ack = await res.json();
 
-                if (!ack.ok) {
+                if (
+                    ack.type !== "ACK" ||
+                    ack.id !== msg.id
+                ) {
+
                     throw new Error(
-                        "Recipient is offline or message wasn't delivered"
+                        "Invalid ACK received from server."
                     );
                 }
 
-                if (typeof onAck === "function") {
-                    onAck(msg.id);
+                // Record the stored sequence number.
+
+                if (user === token) {
+
+                    markSequence(to, ack.seq);
+
+                    if (typeof onAck === "function") {
+
+                        onAck(msg.id);
+                    }
                 }
 
                 return ack;
 
             } catch (err) {
+
                 console.warn(
                     `Message ${msg.id}: attempt ${attempt + 1} failed`,
                     err.message
                 );
 
                 if (attempt === MAX_RETRIES) {
+
                     throw new Error(
                         `Message ${msg.id} failed after ${MAX_RETRIES + 1} attempts`
                     );
                 }
 
+                // Retry using the same message.
+
                 await new Promise(resolve =>
                     setTimeout(resolve, 1000)
                 );
+
+            } finally {
+
+                clearTimeout(timeout);
             }
         }
     }
 
 
-    // Send one benchmark message without retries.
-    async function sendBenchmark(to, body) {
+    // =========================
+    // BENCHMARK MESSAGE
+    // =========================
 
-        if (!source || source.readyState !== EventSource.OPEN) {
-            throw new Error("SSE is not connected.");
+    async function sendBenchmark(
+        to,
+        body,
+        enc = false,
+        nonce = null
+    ) {
+
+        if (
+            !source ||
+            source.readyState !== EventSource.OPEN
+        ) {
+
+            throw new Error(
+                "SSE is not connected."
+            );
         }
 
-        const msg = Protocol.makeMsg(to, body);
+        const msg = Protocol.makeMsg(
+            to,
+            body,
+            enc,
+            nonce
+        );
 
         msg.benchmark = true;
 
@@ -168,49 +439,81 @@ const SSEClient = (() => {
         );
 
         let res;
+        let ack;
 
         try {
+
             res = await fetch("/api/messages", {
+
                 method: "POST",
+
                 headers: {
+
                     "Content-Type": "application/json",
+
                     "Authorization": "Bearer " + user
                 },
+
                 body: JSON.stringify(msg),
+
                 signal: controller.signal
             });
+
+            if (!res.ok) {
+
+                throw new Error(
+                    "HTTP error: " + res.status
+                );
+            }
+
+            ack = await res.json();
+
         } finally {
+
             clearTimeout(timeout);
         }
-
-        if (!res.ok) {
-            throw new Error("HTTP error: " + res.status);
-        }
-
-        const ack = await res.json();
 
         const endTime = performance.now();
 
         const rtt = endTime - startTime;
 
-        if (!ack.ok) {
-            throw new Error("Message was not delivered.");
+        if (
+            ack.type !== "ACK" ||
+            ack.id !== msg.id
+        ) {
+
+            throw new Error(
+                "Invalid ACK received from server."
+            );
         }
 
+        markSequence(to, ack.seq);
+
         return {
+
             id: msg.id,
+
             rtt: rtt,
+
             ack: ack,
+
             message: msg
         };
     }
 
 
-    // Close the SSE stream.
+    // =========================
+    // CLOSE SSE CONNECTION
+    // =========================
+
     function close() {
+
         clearTimeout(retryTimer);
 
+        retryTimer = null;
+
         if (source) {
+
             source.close();
         }
 
@@ -218,15 +521,26 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // PUBLIC INTERFACE
+    // =========================
+
     return {
+
         connect,
+
         send,
+
         sendBenchmark,
+
         close,
+
         disconnect: close,
 
         get source() {
+
             return source;
         }
     };
+
 })();

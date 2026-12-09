@@ -1,17 +1,9 @@
+
 console.log("UI.JS FILE LOADED");
 
-/*
-- CSEN 503 - Member 4
-- Chat Interface Controller
-- WebSocket + HTTP/SSE integration
-- M2.5 - Authentication UI and token persistence
- */
-
 document.addEventListener("DOMContentLoaded", () => {
-    console.log("DOM CONTENT LOADED - UI INITIALIZING");
 
-    // =========================
-    // DOM ELEMENTS
+    // DOM elements
 
     const loginSection = document.getElementById("login-section");
     const chatSection = document.getElementById("chat-section");
@@ -21,7 +13,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const connectButton = document.getElementById("connect-btn");
     const registerButton = document.getElementById("register-btn");
-    console.log("Register button reference:", registerButton);
     const logoutButton = document.getElementById("logout-btn");
 
     const status = document.getElementById("connection-status");
@@ -33,116 +24,410 @@ document.addEventListener("DOMContentLoaded", () => {
     const contactsList = document.getElementById("online-users");
     const protocolSelect = document.getElementById("protocol-select");
 
-    // =========================
-    // STATE
+    const encryptionToggle =
+        document.getElementById("encryption-toggle");
+
+    const encryptionPassphrase =
+        document.getElementById("encryption-passphrase");
+
+    const passphraseSection =
+        document.getElementById("passphrase-section");
+
+    const encryptionStatus =
+        document.getElementById("encryption-status");
+
+
+    // Application state
 
     let activeProtocol = null;
     let authToken = null;
 
-    // Keys used to save the session in localStorage.
     const TOKEN_KEY = "chat_token";
     const USERNAME_KEY = "chat_username";
     const PROTOCOL_KEY = "chat_protocol";
+
+    const historyRequests = new Map();
+
+
+    // =========================
+    // PER-CHAT ENCRYPTION
+    // =========================
+
+    const encryptionSettings = new Map();
+
+    function getEncryptionSettings(peer) {
+
+        if (!encryptionSettings.has(peer)) {
+
+            encryptionSettings.set(peer, {
+                enabled: false,
+                passphrase: ""
+            });
+        }
+
+        return encryptionSettings.get(peer);
+    }
+
+    function refreshEncryptionControls() {
+
+        const peer = ChatView.currentContact;
+
+        encryptionToggle.disabled = !peer;
+
+        encryptionPassphrase.disabled = !peer;
+
+        if (!peer) {
+
+            encryptionToggle.checked = false;
+
+            encryptionPassphrase.value = "";
+
+            passphraseSection.hidden = true;
+
+            encryptionStatus.textContent =
+                "Select a conversation first";
+
+            return;
+        }
+
+        const settings = getEncryptionSettings(peer);
+
+        encryptionToggle.checked = settings.enabled;
+
+        encryptionPassphrase.value = settings.passphrase;
+
+        passphraseSection.hidden = !settings.enabled;
+
+        if (!settings.enabled) {
+
+            encryptionStatus.textContent =
+                "Encryption disabled for " + peer;
+
+        } else if (!settings.passphrase) {
+
+            encryptionStatus.textContent =
+                "Shared passphrase required";
+
+        } else {
+
+            encryptionStatus.textContent =
+                "Encryption enabled for " + peer;
+        }
+    }
+
+    function updateEncryptionSettings() {
+
+        const peer = ChatView.currentContact;
+
+        if (!peer) return;
+
+        const settings = getEncryptionSettings(peer);
+
+        settings.enabled = encryptionToggle.checked;
+
+        settings.passphrase = encryptionPassphrase.value;
+
+        ChatView.setPassphrase(
+            peer,
+            settings.enabled ? settings.passphrase : ""
+        );
+
+        refreshEncryptionControls();
+    }
+
+    function resetEncryptionSettings() {
+
+        encryptionSettings.clear();
+
+        ChatView.clearPassphrases();
+
+        encryptionToggle.checked = false;
+
+        encryptionPassphrase.value = "";
+
+        refreshEncryptionControls();
+    }
+
+    encryptionToggle.addEventListener(
+        "change",
+        updateEncryptionSettings
+    );
+
+    encryptionPassphrase.addEventListener(
+        "input",
+        updateEncryptionSettings
+    );
+
 
     // =========================
     // CONTACTS
     // =========================
 
     function setContactUnread(username, isUnread) {
+
         const contact = Array.from(contactsList.children)
             .find(item => item.dataset.username === username);
 
         if (contact) {
-            contact.classList.toggle("has-unread", Boolean(isUnread));
+
+            contact.classList.toggle(
+                "has-unread",
+                Boolean(isUnread)
+            );
         }
     }
 
-    // Add an online contact to the sidebar.
     function addContact(username) {
 
         if (!Protocol.validUsername(username)) return;
 
         if (username === ChatView.currentUser) return;
 
-        const exists = Array.from(contactsList.children)
-            .some(item => item.dataset.username === username);
+        const existing = Array.from(contactsList.children)
+            .find(item => item.dataset.username === username);
 
-        if (exists) return;
+        if (existing) return;
 
         const item = document.createElement("li");
 
         const nameSpan = document.createElement("span");
+
         nameSpan.className = "contact-name";
+
         nameSpan.textContent = username;
 
         const unreadDot = document.createElement("span");
+
         unreadDot.className = "unread-dot";
-        unreadDot.setAttribute("aria-label", "New unseen message");
+
+        unreadDot.setAttribute(
+            "aria-label",
+            "New unseen message"
+        );
 
         item.appendChild(nameSpan);
+
         item.appendChild(unreadDot);
 
         item.dataset.username = username;
+
         item.tabIndex = 0;
+
         item.setAttribute("role", "button");
 
         if (ChatView.currentContact === username) {
+
             item.classList.add("active");
         }
 
-        function openContact() {
-            ChatView.open(username);
-        }
+        item.addEventListener("click", () => {
 
-        item.addEventListener("click", openContact);
+            openConversation(username);
+        });
 
         item.addEventListener("keydown", event => {
 
-            if (event.key === "Enter" || event.key === " ") {
+            if (
+                event.key === "Enter" ||
+                event.key === " "
+            ) {
 
                 event.preventDefault();
-                openContact();
+
+                openConversation(username);
             }
         });
 
         contactsList.appendChild(item);
     }
 
-    // =========================
-    // MESSAGE HANDLING
 
-    // Handle messages received from either protocol.
+    // =========================
+    // CONVERSATION HISTORY
+    // =========================
+
+    async function loadConversationHistory(peer) {
+
+        if (!authToken || !peer) return;
+
+        if (
+            activeProtocol === "ws" &&
+            WSClient.socket?.readyState !== WebSocket.OPEN
+        ) {
+
+            console.log(
+                "Offline: history loading postponed."
+            );
+
+            return;
+        }
+
+        if (historyRequests.has(peer)) {
+
+            return historyRequests.get(peer);
+        }
+
+        const token = authToken;
+
+        const currentUsername = ChatView.currentUser;
+
+        const request = (async () => {
+
+            try {
+
+                const response = await fetch(
+                    "/api/history/" + encodeURIComponent(peer),
+                    {
+                        headers: {
+                            "Authorization": "Bearer " + token
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+
+                    throw new Error(
+                        "History request failed: " +
+                        response.status
+                    );
+                }
+
+                const data = await response.json();
+
+                if (
+                    authToken !== token ||
+                    ChatView.currentUser !== currentUsername
+                ) {
+
+                    return;
+                }
+
+                ChatView.mergeHistory(
+                    peer,
+                    data.messages
+                );
+
+                if (ChatView.currentContact === peer) {
+
+                    ChatView.clearTemporaryErrors();
+                }
+
+            } catch (error) {
+
+                console.error(
+                    "History loading failed:",
+                    error
+                );
+
+                if (
+                    authToken !== token ||
+                    ChatView.currentUser !== currentUsername ||
+                    ChatView.currentContact !== peer
+                ) {
+
+                    return;
+                }
+
+                if (
+                    activeProtocol === "ws" &&
+                    WSClient.socket?.readyState !== WebSocket.OPEN
+                ) {
+
+                    return;
+                }
+
+                ChatView.showError(
+                    "Could not load previous messages.",
+                    true
+                );
+
+            } finally {
+
+                if (historyRequests.get(peer) === request) {
+
+                    historyRequests.delete(peer);
+                }
+            }
+
+        })();
+
+        historyRequests.set(peer, request);
+
+        return request;
+    }
+
+    function openConversation(peer) {
+
+        if (!Protocol.validUsername(peer)) return;
+
+        if (peer === ChatView.currentUser) return;
+
+        addContact(peer);
+
+        ChatView.open(peer);
+
+        refreshEncryptionControls();
+
+        loadConversationHistory(peer);
+    }
+
+
+    // =========================
+    // HANDLE SERVER MESSAGES
+    // =========================
+
     function handleMessage(message) {
 
         console.log("Received from server:", message);
 
         if (message.type === "MSG") {
 
-            addContact(message.from);
+            const peer =
+                message.from === ChatView.currentUser
+                    ? message.to
+                    : message.from;
+
+            addContact(peer);
+
             ChatView.addMessage(message);
 
             if (
                 message.from !== ChatView.currentUser &&
                 message.from !== ChatView.currentContact
             ) {
+
                 setContactUnread(message.from, true);
             }
         }
 
+        if (message.type === "ACK") {
+
+            ChatView.markSent(
+                message.id,
+                message.seq
+            );
+        }
+
         if (message.type === "PRESENCE") {
 
-            if (message.online) {
+            if (Array.isArray(message.users)) {
+
+                message.users.forEach(addContact);
+
+            } else if (message.online) {
 
                 addContact(message.user);
 
             } else {
 
                 const contact = Array.from(contactsList.children)
-                    .find(item =>
-                        item.dataset.username === message.user
+                    .find(
+                        item =>
+                            item.dataset.username === message.user
                     );
 
                 if (contact) {
+
                     contactsList.removeChild(contact);
                 }
             }
@@ -150,41 +435,55 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (message.type === "ERROR") {
 
-            console.error("Server error:", message.reason);
+            console.error(
+                "Server error:",
+                message.reason
+            );
 
-            if (activeProtocol === "ws") {
+            if (message.ref_id) {
 
-                ChatView.showError(
-                    "Message not delivered: " + message.reason
-                );
+                ChatView.markFailed(message.ref_id);
             }
+
+            ChatView.showError(
+                "Message not delivered: " + message.reason
+            );
         }
     }
 
+
     // =========================
-    // SAVE SESSION
+    // SESSION MANAGEMENT
+    // =========================
 
     function saveSession(username, token, protocol) {
 
         localStorage.setItem(TOKEN_KEY, token);
+
         localStorage.setItem(USERNAME_KEY, username);
+
         localStorage.setItem(PROTOCOL_KEY, protocol);
     }
-
-    // =========================
-    // CLEAR SESSION
 
     function clearSavedSession() {
 
         localStorage.removeItem(TOKEN_KEY);
+
         localStorage.removeItem(USERNAME_KEY);
+
         localStorage.removeItem(PROTOCOL_KEY);
 
+        historyRequests.clear();
+
         authToken = null;
+
+        resetEncryptionSettings();
     }
+
 
     // =========================
     // CONNECT TO CHAT
+    // =========================
 
     function connectToChat(token, username, protocol) {
 
@@ -196,147 +495,179 @@ document.addEventListener("DOMContentLoaded", () => {
 
         activeProtocol = null;
 
+        resetEncryptionSettings();
+
         loginSection.hidden = true;
+
         chatSection.hidden = false;
 
         status.textContent = "Connecting...";
 
         connectButton.disabled = false;
 
-        // -------------------------
-        // WEBSOCKET
+
+        // PROTOCOL A - WEBSOCKET
 
         if (protocol === "ws") {
 
-            WSClient.connect(authToken, handleMessage);
+            activeProtocol = "ws";
 
-            const socket = WSClient.socket;
+            WSClient.onStatus = state => {
 
-            socket.addEventListener("open", () => {
+                if (authToken !== token) return;
 
-                console.log("WebSocket connected!");
-
-                if (WSClient.socket !== socket) return;
-
-                activeProtocol = "ws";
-
-                status.textContent = "Connected via WebSocket";
-
-                loginSection.hidden = true;
-                chatSection.hidden = false;
-            });
-
-            socket.addEventListener("error", error => {
-
-                console.error("WebSocket error:", error);
-
-                if (WSClient.socket !== socket) return;
-
-                status.textContent = "WebSocket connection failed.";
-            });
-
-            socket.addEventListener("close", event => {
-
-                console.log(
-                    "WebSocket closed:",
-                    event.code,
-                    event.reason
-                );
-
-                // Ignore events from an older connection.
-                if (WSClient.socket !== socket) return;
-
-                activeProtocol = null;
-
-                loginSection.hidden = false;
-                chatSection.hidden = true;
-
-                ChatView.setCurrentUser(null);
-
-                if (event.code === 1008) {
+                if (state === "connected") {
 
                     status.textContent =
-                        event.reason || "Connection rejected.";
+                        "Connected via WebSocket";
 
-                } else if (event.code === 1006) {
+                    loginSection.hidden = true;
 
-                    status.textContent =
-                        "Connection interrupted.";
+                    chatSection.hidden = false;
 
-                } else {
+                    ChatView.clearTemporaryErrors();
 
-                    status.textContent =
-                        "Disconnected from WebSocket.";
-                }
-            });
-        }
+                    const peer = ChatView.currentContact;
 
-        // -------------------------
-        // SSE
+                    if (peer) {
 
-        else {
+                        const previousRequest =
+                            historyRequests.get(peer);
 
-            status.textContent = "Connecting via HTTP/SSE...";
+                        if (previousRequest) {
 
-            SSEClient.connect(authToken, handleMessage);
+                            previousRequest.then(() => {
 
-            const source = SSEClient.source;
+                                if (
+                                    authToken === token &&
+                                    ChatView.currentContact === peer
+                                ) {
 
-            source.onopen = () => {
+                                    loadConversationHistory(peer);
+                                }
+                            });
 
-                if (SSEClient.source !== source) return;
+                        } else {
 
-                activeProtocol = "sse";
+                            loadConversationHistory(peer);
+                        }
+                    }
 
-                status.textContent = "Connected via HTTP/SSE";
-
-                loginSection.hidden = true;
-                chatSection.hidden = false;
-            };
-
-            source.onerror = () => {
-
-                if (SSEClient.source !== source) return;
-
-                if (activeProtocol === "sse") {
+                } else if (state === "reconnecting") {
 
                     status.textContent =
                         "Connection lost. Reconnecting...";
 
-                } else {
+                } else if (state === "rejected") {
 
-                    source.close();
+                    activeProtocol = null;
 
-                    status.textContent =
-                        "HTTP/SSE connection failed.";
+                    WSClient.disconnect();
 
-                    loginSection.hidden = false;
-                    chatSection.hidden = true;
+                    clearSavedSession();
 
                     ChatView.setCurrentUser(null);
+
+                    refreshEncryptionControls();
+
+                    loginSection.hidden = false;
+
+                    chatSection.hidden = true;
+
+                    status.textContent =
+                        "Connection rejected. Please log in.";
                 }
             };
+
+            WSClient.connect(
+                authToken,
+                handleMessage,
+                id => ChatView.markSent(id),
+                username
+            );
+        }
+
+
+        // PROTOCOL B - HTTP/SSE
+
+        else {
+
+            status.textContent =
+                "Connecting via HTTP/SSE...";
+
+            SSEClient.connect(
+                authToken,
+                handleMessage,
+                username
+            );
+
+            const source = SSEClient.source;
+
+            source.addEventListener("open", () => {
+
+                if (
+                    SSEClient.source !== source ||
+                    authToken !== token
+                ) return;
+
+                activeProtocol = "sse";
+
+                status.textContent =
+                    "Connected via HTTP/SSE";
+
+                loginSection.hidden = true;
+
+                chatSection.hidden = false;
+
+                ChatView.clearTemporaryErrors();
+
+                if (ChatView.currentContact) {
+
+                    loadConversationHistory(
+                        ChatView.currentContact
+                    );
+                }
+            });
+
+            source.addEventListener("error", () => {
+
+                if (
+                    SSEClient.source !== source ||
+                    authToken !== token
+                ) return;
+
+                status.textContent =
+                    "HTTP/SSE connection lost. Reconnecting...";
+            });
         }
     }
 
+
     // =========================
     // LOGIN
+    // =========================
 
     connectButton.addEventListener("click", async () => {
 
         const username = usernameInput.value.trim();
+
         const password = passwordInput.value;
+
         const selectedProtocol = protocolSelect.value;
 
         if (!Protocol.validUsername(username)) {
 
-            alert("Username must be 3-20 letters or numbers.");
+            alert(
+                "Username must be 3-20 letters or numbers."
+            );
+
             return;
         }
 
         if (!password) {
 
-            alert("Please enter your password.");
+            alert("Please enter a password.");
+
             return;
         }
 
@@ -355,8 +686,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
 
                 body: JSON.stringify({
-                    username: username,
-                    password: password
+                    username,
+                    password
                 })
             });
 
@@ -364,10 +695,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (!response.ok) {
 
-                throw new Error(data.error || "Login failed.");
+                throw new Error(
+                    data.error ||
+                    data.reason ||
+                    "Login failed."
+                );
             }
 
-            // Save token and user information.
             saveSession(
                 data.username,
                 data.token,
@@ -376,7 +710,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
             passwordInput.value = "";
 
-            // Connect using the authenticated token.
             connectToChat(
                 data.token,
                 data.username,
@@ -390,32 +723,39 @@ document.addEventListener("DOMContentLoaded", () => {
             status.textContent = error.message;
 
             loginSection.hidden = false;
+
             chatSection.hidden = true;
 
             connectButton.disabled = false;
         }
     });
 
+
     // =========================
     // REGISTER
+    // =========================
 
-    console.log("Attaching register listener...");
     registerButton.addEventListener("click", async () => {
 
-        console.log("Register handler triggered");
-
         const username = usernameInput.value.trim();
+
         const password = passwordInput.value;
 
         if (!Protocol.validUsername(username)) {
 
-            alert("Username must be 3-20 letters or numbers.");
+            alert(
+                "Username must be 3-20 letters or numbers."
+            );
+
             return;
         }
 
-        if (!password) {
+        if (password.length < 6) {
 
-            alert("Please enter a password.");
+            alert(
+                "Password must contain at least 6 characters."
+            );
+
             return;
         }
 
@@ -424,39 +764,47 @@ document.addEventListener("DOMContentLoaded", () => {
         status.textContent = "Creating account...";
 
         try {
-            console.log("Sending registration request...", username);
 
             const response = await fetch("/api/register", {
+
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
-                    username: username,
-                    password: password
+                    username,
+                    password
                 })
             });
 
-            console.log("Response received:", response.status);
-
             const data = await response.json();
-
-            console.log("Response data:", data);
 
             if (!response.ok) {
 
-                throw new Error(data.error || "Registration failed.");
+                throw new Error(
+                    data.error ||
+                    data.reason ||
+                    "Registration failed."
+                );
             }
 
-            alert("Account created successfully! You can now log in.");
+            alert(
+                "Account created successfully! You can now log in."
+            );
 
-            status.textContent = "Registration successful. Please log in.";
+            status.textContent =
+                "Registration successful. Please log in.";
 
             passwordInput.value = "";
 
         } catch (error) {
 
-            console.error("Registration failed:", error);
+            console.error(
+                "Registration failed:",
+                error
+            );
 
             status.textContent = error.message;
 
@@ -466,20 +814,26 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+
     // =========================
     // RESTORE SESSION
     // =========================
 
     function restoreSession() {
 
-        const savedToken = localStorage.getItem(TOKEN_KEY);
-        const savedUsername = localStorage.getItem(USERNAME_KEY);
-        const savedProtocol = localStorage.getItem(PROTOCOL_KEY);
+        const savedToken =
+            localStorage.getItem(TOKEN_KEY);
 
-        // No saved login.
+        const savedUsername =
+            localStorage.getItem(USERNAME_KEY);
+
+        const savedProtocol =
+            localStorage.getItem(PROTOCOL_KEY);
+
         if (!savedToken || !savedUsername) {
 
             loginSection.hidden = false;
+
             chatSection.hidden = true;
 
             status.textContent = "Not connected";
@@ -487,17 +841,12 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        // Restore saved information.
-        authToken = savedToken;
-
         usernameInput.value = savedUsername;
 
-        protocolSelect.value =
-            savedProtocol || "ws";
+        protocolSelect.value = savedProtocol || "ws";
 
         status.textContent = "Restoring session...";
 
-        // Connect automatically using the saved token.
         connectToChat(
             savedToken,
             savedUsername,
@@ -505,45 +854,87 @@ document.addEventListener("DOMContentLoaded", () => {
         );
     }
 
+
     // =========================
     // LOGOUT
     // =========================
 
     logoutButton.addEventListener("click", () => {
 
-        // Prevent old connection events from changing the UI.
         activeProtocol = null;
 
-        // Disconnect WebSocket.
-        if (WSClient.socket) {
+        WSClient.disconnect();
 
-            const socket = WSClient.socket;
+        SSEClient.disconnect();
 
-            WSClient.socket = null;
-
-            socket.close();
-        }
-
-        // Disconnect SSE.
-        SSEClient.close();
-
-        // Remove saved authentication.
         clearSavedSession();
 
         ChatView.setCurrentUser(null);
 
+        refreshEncryptionControls();
+
         contactsList.replaceChildren();
 
         recipientInput.value = "";
+
         messageInput.value = "";
 
+        document.getElementById("chat-title").textContent =
+            "Select a contact";
+
         loginSection.hidden = false;
+
         chatSection.hidden = true;
 
         passwordInput.value = "";
 
-        status.textContent = "Logged out successfully.";
+        status.textContent =
+            "Logged out successfully.";
     });
+
+
+    // =========================
+    // SHARED ENCRYPTION FUNCTION
+    // =========================
+
+    function prepareMessage(peer, plaintext) {
+
+        const settings = getEncryptionSettings(peer);
+
+        if (!settings.enabled) {
+
+            return {
+
+                body: plaintext,
+
+                enc: false,
+
+                nonce: null
+            };
+        }
+
+        if (!settings.passphrase) {
+
+            throw new Error(
+                "Please enter a shared passphrase."
+            );
+        }
+
+        const encrypted = Crypto.encrypt(
+            plaintext,
+            settings.passphrase
+        );
+
+        return {
+
+            body: encrypted.body,
+
+            enc: true,
+
+            nonce: encrypted.nonce
+        };
+    }
+
 
     // =========================
     // SEND MESSAGE
@@ -551,81 +942,155 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function sendMessage() {
 
+        if (sendButton.disabled) return;
+
         if (!ChatView.currentUser || !activeProtocol) {
 
             alert("Please connect first.");
+
             return;
         }
 
         const recipient = recipientInput.value.trim();
-        const body = messageInput.value.trim();
+
+        const plaintext = messageInput.value.trim();
 
         if (!Protocol.validUsername(recipient)) {
 
             alert("Enter a valid recipient username.");
+
             return;
         }
 
         if (recipient === ChatView.currentUser) {
 
             alert("Choose another user as recipient.");
+
             return;
         }
 
-        if (!Protocol.validBody(body)) {
+        if (!Protocol.validBody(plaintext)) {
 
-            alert("Message must contain 1-2000 characters.");
+            alert(
+                "Message must contain 1-2000 characters."
+            );
+
             return;
         }
 
-        ChatView.open(recipient);
+        openConversation(recipient);
+
+        const sender = ChatView.currentUser;
+
+        const token = authToken;
+
+        const selectedProtocol = activeProtocol;
 
         try {
 
             sendButton.disabled = true;
 
+            // Both protocols use the same encryption code.
+
+            const payload = prepareMessage(
+                recipient,
+                plaintext
+            );
+
             let message;
 
-            // WEBSOCKET MESSAGE
 
-            if (activeProtocol === "ws") {
+            // PROTOCOL A
 
-                message = WSClient.send(recipient, body);
+            if (selectedProtocol === "ws") {
 
-                // Used for displaying our outgoing message.
-                message.from = ChatView.currentUser;
-            }
-
-            // SSE MESSAGE
-
-            else {
-
-                const result = await SSEClient.send(
+                message = WSClient.send(
                     recipient,
-                    body
+                    payload.body,
+                    payload.enc,
+                    payload.nonce
                 );
 
-                if (!result.ok) {
+                message.from = sender;
 
-                    alert("Message could not be delivered.");
+                message.deliveryStatus = "sending";
+
+                ChatView.addMessage(message);
+            }
+
+
+            // PROTOCOL B
+
+            else if (selectedProtocol === "sse") {
+
+                const ack = await SSEClient.send(
+
+                    recipient,
+
+                    payload.body,
+
+                    null,
+
+                    payload.enc,
+
+                    payload.nonce
+                );
+
+                if (
+                    authToken !== token ||
+                    ChatView.currentUser !== sender
+                ) {
+
                     return;
                 }
 
+                if (!ack || ack.type !== "ACK") {
+
+                    throw new Error(
+                        "Invalid ACK received from server."
+                    );
+                }
+
                 message = {
-                    v: 1,
+
+                    v: Protocol.VERSION,
+
                     type: "MSG",
-                    id: result.id,
-                    from: ChatView.currentUser,
+
+                    id: ack.id,
+
+                    seq: ack.seq,
+
+                    from: sender,
+
                     to: recipient,
-                    body: body,
-                    ts: Date.now()
+
+                    body: payload.body,
+
+                    enc: payload.enc,
+
+                    nonce: payload.nonce,
+
+                    ts: Date.now(),
+
+                    deliveryStatus: "sent"
                 };
+
+                ChatView.addMessage(message);
+
+            } else {
+
+                throw new Error(
+                    "Unknown messaging protocol."
+                );
             }
 
-            // Display outgoing message.
-            ChatView.addMessage(message);
+            // Only clear the original draft.
 
-            messageInput.value = "";
+            if (messageInput.value.trim() === plaintext) {
+
+                messageInput.value = "";
+            }
 
             messageInput.focus();
 
@@ -633,15 +1098,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             console.error("Sending failed:", error);
 
-            if (activeProtocol === "sse") {
+            if (authToken === token) {
 
-                ChatView.showError(
-                    "Message failed after retries."
-                );
-
-            } else {
-
-                alert("Failed to send message.");
+                ChatView.showError(error.message);
             }
 
         } finally {
@@ -650,13 +1109,22 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Send button.
-    sendButton.addEventListener("click", sendMessage);
 
-    // Enter sends a message.
+    // =========================
+    // EVENT LISTENERS
+    // =========================
+
+    sendButton.addEventListener(
+        "click",
+        sendMessage
+    );
+
     messageInput.addEventListener("keydown", event => {
 
-        if (event.key === "Enter" && !event.isComposing) {
+        if (
+            event.key === "Enter" &&
+            !event.isComposing
+        ) {
 
             event.preventDefault();
 
@@ -664,7 +1132,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // Open selected conversation.
     recipientInput.addEventListener("change", () => {
 
         const recipient = recipientInput.value.trim();
@@ -674,13 +1141,16 @@ document.addEventListener("DOMContentLoaded", () => {
             recipient !== ChatView.currentUser
         ) {
 
-            ChatView.open(recipient);
+            openConversation(recipient);
         }
     });
+
 
     // =========================
     // START APPLICATION
     // =========================
+
+    resetEncryptionSettings();
 
     restoreSession();
 
