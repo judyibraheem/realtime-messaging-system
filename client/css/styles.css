@@ -279,6 +279,7 @@ body {
 }
 
 .message {
+    white-space: pre-wrap;
     max-width: 72%;
     padding: 10px 14px;
     border-radius: 14px;
@@ -332,6 +333,7 @@ body {
 }
 
 input,
+textarea,
 select,
 button {
     font: inherit;
@@ -340,6 +342,7 @@ button {
 }
 
 input,
+textarea,
 select {
     padding: 9px 12px;
     border: 1px solid var(--border);
@@ -350,6 +353,7 @@ select {
 }
 
 input:focus,
+textarea:focus,
 select:focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
@@ -358,6 +362,18 @@ select:focus {
 
 #message-input {
     flex: 1;
+    resize: vertical;
+    max-height: 8rem;
+}
+
+.contact-presence {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+#online-users li[data-online="false"] .contact-name {
+    color: var(--muted);
 }
 
 #recipient {

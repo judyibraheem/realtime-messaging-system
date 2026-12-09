@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import closing
 
 from fastapi import APIRouter, Header, Request, HTTPException
 from fastapi.responses import JSONResponse
@@ -10,7 +11,7 @@ from sse_starlette.sse import EventSourceResponse
 from server import protocol
 from server.connection_manager import manager
 from server.metrics import metrics
-from server.auth import verify_token
+from server.auth import get_db, verify_token
 from server.delivery import handle_incoming, handle_sync
 from server.protocol import valid_username
 from server import storage
@@ -204,6 +205,28 @@ async def stream(
 
 
 
+@router.get("/api/users")
+def get_users(authorization: str | None = Header(default=None)):
+    """List registered contacts for an authenticated user."""
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = verify_token(authorization[len("Bearer "):])
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    with closing(get_db()) as db:
+        rows = db.execute(
+            "SELECT username FROM users WHERE username != ? ORDER BY username COLLATE NOCASE",
+            (user,),
+        ).fetchall()
+
+    return {"users": [
+        {"username": username, "online": username in manager.online}
+        for (username,) in rows
+    ]}
+
+
 @router.get("/api/history/{peer}")
 async def get_chat_history(
     peer: str,
@@ -223,8 +246,7 @@ async def get_chat_history(
     if not valid_username(peer) or peer == user:
         raise HTTPException(status_code=400, detail="Invalid contact")
 
-    # Retrieve the last 100 messages, oldest first.
-    messages = storage.get_history(user, peer)
+    messages = storage.get_after(storage.conv_id(user, peer), 0)
 
     return {"messages": [
         storage.to_wire(message) for message in messages
