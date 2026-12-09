@@ -275,6 +275,22 @@ const SSEClient = (() => {
                 }
             });
         }
+
+
+        // The same account connected again somewhere else (another tab
+        // or device). Stop here instead of letting EventSource reconnect,
+        // or the two connections would keep replacing each other.
+
+        const replacedSource = source;
+
+        source.addEventListener("REPLACED", () => {
+
+            if (source !== replacedSource) return;
+
+            close();
+
+            handler({ type: "REPLACED" });
+        });
     }
 
 

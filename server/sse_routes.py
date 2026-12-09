@@ -19,6 +19,9 @@ from server import storage
 
 router = APIRouter(tags=["SSE"])
 
+# Put in a stream's queue when the same user connects again.
+REPLACED = object()
+
 
 @router.post("/api/messages")
 async def post_message(
@@ -73,6 +76,14 @@ class SSESender:
     def __init__(self):
         self.queue = asyncio.Queue()
 
+    async def close(self):
+        """End this stream because the same user connected again.
+
+        The REPLACED marker makes the generator send a final REPLACED event
+        and stop, so the browser knows not to reconnect.
+        """
+        await self.queue.put(REPLACED)
+
     async def send(self, msg):
         await self.queue.put(msg)
 
@@ -102,11 +113,8 @@ async def stream(
             detail="Invalid token"
         )
 
-    if user in manager.online:
-        raise HTTPException(
-            status_code=409,
-            detail="Username already connected"
-        )
+    # If this user is already online, manager.connect() below closes the
+    # old connection and keeps this one (see connection_manager.py).
 
     # Parse the per-conversation sequence numbers from the client.
     try:
@@ -173,6 +181,16 @@ async def stream(
             while True:
 
                 msg = await sender.queue.get()
+
+                if msg is REPLACED:
+                    # A newer connection took over: tell the browser and stop.
+                    yield {
+                        "event": "REPLACED",
+                        "data": json.dumps(protocol.make_error(
+                            "replaced by a newer connection", None
+                        ))
+                    }
+                    return
 
                 if msg["type"] == "MSG":
 

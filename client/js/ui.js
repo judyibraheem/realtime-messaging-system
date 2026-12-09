@@ -408,6 +408,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
         console.log("Received from server:", message);
 
+        if (message.type === "REPLACED") {
+
+            showReplaced();
+
+            return;
+        }
+
         if (message.type === "MSG") {
 
             const peer =
@@ -495,6 +502,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // =========================
+    // REPLACED BY ANOTHER CONNECTION
+    // =========================
+
+    // The same account opened the chat in another tab or on another
+    // device, and the server kept that newer connection. This page
+    // stops reconnecting but keeps the saved login; reloading it takes
+    // the connection back.
+
+    function showReplaced() {
+
+        activeProtocol = null;
+
+        status.textContent =
+            "This account is open in another tab or device. " +
+            "Reload this page to use it here.";
+    }
+
+
+    // =========================
     // CONNECT TO CHAT
     // =========================
 
@@ -571,6 +597,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     status.textContent =
                         "Connection lost. Reconnecting...";
+
+                } else if (state === "replaced") {
+
+                    showReplaced();
 
                 } else if (state === "rejected") {
 

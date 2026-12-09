@@ -278,6 +278,17 @@ const WSClient = {
                 return;
             }
 
+            // 4000: the same account connected again somewhere else
+            // (another tab or device). Do not reconnect, or the two
+            // connections would keep replacing each other.
+
+            if (event.code === 4000) {
+
+                this.notifyStatus("replaced");
+
+                return;
+            }
+
             console.log(
                 "Messages waiting for reconnection:",
                 this.pending.size
