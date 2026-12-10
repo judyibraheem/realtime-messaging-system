@@ -4,13 +4,14 @@ import secrets
 import hashlib
 import hmac
 import time
+import os
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
 
-DB_PATH = "chat.db"   #from server.storage import DB_PATH
+DB_PATH = os.environ.get("CHAT_DB", "chat.db")   #from server.storage import DB_PATH
 
 # Password hashing settings
 ITERATIONS = 100_000

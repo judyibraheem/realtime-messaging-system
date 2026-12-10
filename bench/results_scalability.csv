@@ -1,0 +1,13 @@
+run,setting,latency_ms,bytes,notes
+1,1 clients,13.88,222,rtt_ms=27.76; p95_rtt_ms=52.03; msgs_per_s=35.9; acked=50/50; errors=0
+2,1 clients,35.73,222,rtt_ms=71.45; p95_rtt_ms=173.68; msgs_per_s=14.0; acked=50/50; errors=0
+3,1 clients,19.82,223,rtt_ms=39.64; p95_rtt_ms=94.23; msgs_per_s=25.2; acked=50/50; errors=0
+1,5 clients,65.99,222,rtt_ms=131.99; p95_rtt_ms=323.83; msgs_per_s=37.5; acked=250/250; errors=0
+2,5 clients,57.55,222,rtt_ms=115.10; p95_rtt_ms=193.19; msgs_per_s=43.0; acked=250/250; errors=0
+3,5 clients,55.86,222,rtt_ms=111.72; p95_rtt_ms=188.49; msgs_per_s=44.3; acked=250/250; errors=0
+1,10 clients,112.42,222,rtt_ms=224.84; p95_rtt_ms=346.07; msgs_per_s=43.3; acked=500/500; errors=0
+2,10 clients,148.54,222,rtt_ms=297.09; p95_rtt_ms=779.83; msgs_per_s=33.3; acked=500/500; errors=0
+3,10 clients,71.66,223,rtt_ms=143.33; p95_rtt_ms=264.25; msgs_per_s=68.8; acked=500/500; errors=0
+1,20 clients,115.12,222,rtt_ms=230.24; p95_rtt_ms=313.10; msgs_per_s=85.4; acked=1000/1000; errors=0
+2,20 clients,147.03,222,rtt_ms=294.06; p95_rtt_ms=639.85; msgs_per_s=66.2; acked=1000/1000; errors=0
+3,20 clients,177.48,222,rtt_ms=354.96; p95_rtt_ms=545.94; msgs_per_s=55.2; acked=1000/1000; errors=0
