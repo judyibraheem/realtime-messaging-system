@@ -8,7 +8,7 @@
 
     <title>Real-Time Messaging System</title>
 
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=lilac-integration-1">
 </head>
 
 <body>
@@ -16,8 +16,8 @@
 
         <!-- Application Header -->
         <header class="app-header">
-            <h1>Real-Time Messaging</h1>
-            <p id="connection-status">Not connected</p>
+            <h1><span class="brand-mark" aria-hidden="true"></span> Relay</h1>
+            <p id="connection-status" role="status">Not connected</p>
         </header>
 
         <!-- Login / Register Section -->
@@ -149,6 +149,7 @@
             <section class="conversation">
 
                 <header class="conversation-header">
+                    <button id="back-to-contacts" type="button" aria-label="Back to contacts">←</button>
 
                     <h2 id="chat-title">
                         Select a contact
@@ -204,7 +205,7 @@
     <script src="js/sse_client.js"></script>
     <script src="js/ws_client.js"></script>
     <script src="js/chat_view.js"></script>
-    <script src="js/ui.js"></script>
+    <script src="js/ui.js?v=lilac-integration-1"></script>
     <script src="benchmark/benchmark.js"></script>
 
 </body>

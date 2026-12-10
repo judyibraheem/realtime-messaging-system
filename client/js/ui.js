@@ -6,6 +6,24 @@ document.addEventListener("DOMContentLoaded", () => {
     // DOM elements
 
     const loginSection = document.getElementById("login-section");
+    const backToContacts = document.getElementById("back-to-contacts");
+    backToContacts.addEventListener("click", () => {
+        document.activeElement.blur();
+        document.getElementById("chat-section").classList.remove("conversation-open");
+        document.querySelector("#online-users li.active")?.focus({ preventScroll: true });
+    });
+
+    const viewport = window.visualViewport;
+    if (viewport) {
+        const fitViewport = () => {
+            const root = document.documentElement;
+            root.style.setProperty("--viewport-height", viewport.height + "px");
+            root.style.setProperty("--viewport-top", viewport.offsetTop + "px");
+        };
+        viewport.addEventListener("resize", fitViewport);
+        viewport.addEventListener("scroll", fitViewport);
+        fitViewport();
+    }
     const chatSection = document.getElementById("chat-section");
 
     const usernameInput = document.getElementById("username");
@@ -211,7 +229,11 @@ document.addEventListener("DOMContentLoaded", () => {
             "New unseen message"
         );
 
-        item.appendChild(nameSpan);
+        const initial = document.createElement("span");
+        initial.className = "contact-initial";
+        initial.setAttribute("aria-hidden", "true");
+        initial.textContent = username.charAt(0).toUpperCase();
+        item.append(initial, nameSpan);
 
         const presence = document.createElement("span");
         presence.className = "contact-presence";
@@ -385,6 +407,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function openConversation(peer) {
+        if (Protocol.validUsername(peer) && peer !== ChatView.currentUser) {
+            chatSection.classList.add("conversation-open");
+        }
 
         if (!Protocol.validUsername(peer)) return;
 
@@ -525,6 +550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // =========================
 
     function connectToChat(token, username, protocol) {
+        chatSection.classList.remove("conversation-open");
 
         authToken = token;
 
@@ -1136,7 +1162,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 messageInput.value = "";
             }
 
-            messageInput.focus();
+            messageInput.focus({ preventScroll: true });
 
         } catch (error) {
 

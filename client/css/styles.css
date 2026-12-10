@@ -1,19 +1,19 @@
 /* 
-   Responsive Messaging Interface - Clean Light Theme
+   Lilac Glass messaging interface
 */
 
 :root {
-    --primary: #2563eb;
-    --primary-dark: #1d4ed8;
-    --primary-soft: #eff6ff;
-    --background: #f8fafc;
-    --surface: #ffffff;
-    --surface-subtle: #f1f5f9;
-    --text: #0f172a;
-    --muted: #64748b;
-    --border: #e2e8f0;
+    --primary: #6536cf;
+    --primary-dark: #5127b5;
+    --primary-soft: #e9dcff;
+    --background: #efe6fc;
+    --surface: #fdfaff;
+    --surface-subtle: #f1e7ff;
+    --text: #25183a;
+    --muted: #655575;
+    --border: #dfd1f1;
     --error: #dc2626;
-    --unread: #2563eb;
+    --unread: #6536cf;
     --online: #10b981;
 }
 
@@ -366,6 +366,59 @@ select:focus {
     max-height: 8rem;
 }
 
+body {
+    background: radial-gradient(ellipse at 90% 5%, #ffdfef, transparent 56%),
+                radial-gradient(ellipse at 10% 95%, #c5a5fa, transparent 65%), #e5d8ff;
+}
+
+.app {
+    background: #faf4ffd6;
+    border: 1px solid #fff;
+    box-shadow: 0 22px 68px #4c25852b;
+}
+
+.app-header { background: #fbf5ffbd; }
+.app-header h1 { color: #44217a; font-size: 1.5rem; }
+.brand-mark {
+    display: inline-block;
+    width: 18px;
+    height: 14px;
+    margin: 0 7px 3px 2px;
+    border-radius: 6px 6px 6px 2px;
+    background: var(--primary);
+    box-shadow: -4px -4px 0 #c3a6f7;
+}
+
+#login-section { background: #fffcfff2; }
+#register-btn:hover { background: var(--primary-soft); }
+.sidebar { background: #ede0ffb5; }
+#settings-section { display: block; }
+.conversation { background: var(--surface); }
+.conversation-header { display: flex; align-items: center; gap: 10px; }
+#back-to-contacts { display: none; }
+.contact-initial {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    display: grid;
+    place-items: center;
+    color: var(--primary-dark);
+    background: #dfccff;
+    border-radius: 50%;
+    font-weight: 700;
+}
+#online-users li:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+@media (min-width: 701px) {
+    body { padding: clamp(12px, 4vh, 42px) 20px; }
+    .app { height: calc(100dvh - 2 * clamp(12px, 4vh, 42px)); border-radius: 24px; overflow: hidden; }
+    .app:has(#login-section:not([hidden])) {
+        height: auto;
+        min-height: calc(100dvh - 2 * clamp(12px, 4vh, 42px));
+    }
+    #login-section { margin-block: auto; }
+}
+
 .contact-presence {
     margin-left: auto;
     color: var(--muted);
@@ -442,4 +495,26 @@ button:focus-visible {
     .message {
         max-width: 88%;
     }
+
+    .app:has(#login-section:not([hidden])) { height: auto; min-height: 100dvh; }
+    .app:has(#chat-section:not([hidden])) {
+        position: fixed;
+        inset-inline: 0;
+        top: var(--viewport-top, 0px);
+        height: var(--viewport-height, 100dvh);
+        overflow: hidden;
+    }
+    html:has(#chat-section:not([hidden])), body:has(#chat-section:not([hidden])) {
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+    .sidebar, .messages { overscroll-behavior-y: contain; }
+    #chat-section.conversation-open .sidebar { display: none; }
+    #chat-section.conversation-open #back-to-contacts {
+        display: block;
+        color: var(--primary-dark);
+        background: var(--primary-soft);
+    }
+    #message-input { font-size: 16px; }
+    .message-composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
