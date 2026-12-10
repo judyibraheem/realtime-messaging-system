@@ -19,6 +19,9 @@ from server.protocol import VERSION, validate, make_error
 
 router = APIRouter(tags=["WebSocket"])
 
+# Application close code (4000-4999 are free for apps): "you were replaced".
+REPLACED_CLOSE_CODE = 4000
+
 
 # =========================
 # WEBSOCKET SENDER
@@ -38,6 +41,18 @@ class WebSocketSender:
             "message_out",
             "A",
             len(json.dumps(msg).encode("utf-8"))
+        )
+
+    async def close(self):
+        """Close this socket because the same user connected again.
+
+        Code 4000 tells the browser it was replaced, so it must not
+        reconnect (otherwise two open tabs would keep kicking each other).
+        """
+
+        await self.websocket.close(
+            code=REPLACED_CLOSE_CODE,
+            reason="replaced by a newer connection"
         )
 
 
@@ -97,22 +112,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
         return
 
-    # Prevent duplicate connections.
-
-    if user in manager.online:
-
-        await websocket.accept()
-
-        await websocket.send_json(
-            make_error(
-                "Username already connected",
-                None
-            )
-        )
-
-        await websocket.close(code=1008)
-
-        return
+    # If this user is already online (for example a phone back from
+    # airplane mode whose old socket the server has not noticed is dead),
+    # manager.connect() closes the old connection and keeps this one.
 
     await websocket.accept()
 
@@ -272,6 +274,15 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
 
         pass
+
+    except RuntimeError:
+
+        # Starlette raises this when we read from a socket that the
+        # manager already closed because the user connected again.
+
+        if manager.online.get(user) is sender:
+
+            raise
 
     finally:
 

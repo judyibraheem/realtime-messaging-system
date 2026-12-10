@@ -177,7 +177,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function addContact(username) {
+    function addContact(username, online, { snapshot = false } = {}) {
 
         if (!Protocol.validUsername(username)) return;
 
@@ -186,7 +186,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const existing = Array.from(contactsList.children)
             .find(item => item.dataset.username === username);
 
-        if (existing) return;
+        if (existing) {
+            if (!snapshot && typeof online === "boolean") {
+                existing.dataset.online = online;
+                existing.querySelector(".contact-presence").textContent = online ? "Online" : "Offline";
+            }
+            return;
+        }
 
         const item = document.createElement("li");
 
@@ -207,9 +213,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
         item.appendChild(nameSpan);
 
+        const presence = document.createElement("span");
+        presence.className = "contact-presence";
+        presence.textContent = online ? "Online" : "Offline";
+        item.appendChild(presence);
+
         item.appendChild(unreadDot);
 
         item.dataset.username = username;
+        item.dataset.online = !!online;
 
         item.tabIndex = 0;
 
@@ -239,6 +251,22 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         contactsList.appendChild(item);
+    }
+
+    async function loadRegisteredContacts(token) {
+        try {
+            const response = await fetch("/api/users", {
+                headers: { Authorization: "Bearer " + token }
+            });
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const { users } = await response.json();
+            if (authToken !== token) return;
+            for (const { username, online } of users) {
+                addContact(username, online, { snapshot: true });
+            }
+        } catch (error) {
+            if (authToken === token) console.warn("Could not load registered contacts", error);
+        }
     }
 
 
@@ -380,6 +408,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
         console.log("Received from server:", message);
 
+        if (message.type === "REPLACED") {
+
+            showReplaced();
+
+            return;
+        }
+
         if (message.type === "MSG") {
 
             const peer =
@@ -412,24 +447,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (Array.isArray(message.users)) {
 
-                message.users.forEach(addContact);
-
-            } else if (message.online) {
-
-                addContact(message.user);
-
+                for (const username of message.users) addContact(username, true);
             } else {
-
-                const contact = Array.from(contactsList.children)
-                    .find(
-                        item =>
-                            item.dataset.username === message.user
-                    );
-
-                if (contact) {
-
-                    contactsList.removeChild(contact);
-                }
+                addContact(message.user, !!message.online);
             }
         }
 
@@ -482,6 +502,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // =========================
+    // REPLACED BY ANOTHER CONNECTION
+    // =========================
+
+    // The same account opened the chat in another tab or on another
+    // device, and the server kept that newer connection. This page
+    // stops reconnecting but keeps the saved login; reloading it takes
+    // the connection back.
+
+    function showReplaced() {
+
+        activeProtocol = null;
+
+        status.textContent =
+            "This account is open in another tab or device. " +
+            "Reload this page to use it here.";
+    }
+
+
+    // =========================
     // CONNECT TO CHAT
     // =========================
 
@@ -492,6 +531,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ChatView.setCurrentUser(username);
 
         contactsList.replaceChildren();
+        void loadRegisteredContacts(token);
 
         activeProtocol = null;
 
@@ -557,6 +597,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     status.textContent =
                         "Connection lost. Reconnecting...";
+
+                } else if (state === "replaced") {
+
+                    showReplaced();
 
                 } else if (state === "rejected") {
 
@@ -953,7 +997,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const recipient = recipientInput.value.trim();
 
-        const plaintext = messageInput.value.trim();
+        const plaintext = messageInput.value;
 
         if (!Protocol.validUsername(recipient)) {
 
@@ -969,7 +1013,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        if (!Protocol.validBody(plaintext)) {
+        if (!plaintext.trim() || !Protocol.validBody(plaintext)) {
 
             alert(
                 "Message must contain 1-2000 characters."
@@ -1087,7 +1131,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             // Only clear the original draft.
 
-            if (messageInput.value.trim() === plaintext) {
+            if (messageInput.value === plaintext) {
 
                 messageInput.value = "";
             }
@@ -1123,6 +1167,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (
             event.key === "Enter" &&
+            !event.shiftKey &&
             !event.isComposing
         ) {
 

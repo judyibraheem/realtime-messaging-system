@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import closing
 
 from fastapi import APIRouter, Header, Request, HTTPException
 from fastapi.responses import JSONResponse
@@ -10,13 +11,16 @@ from sse_starlette.sse import EventSourceResponse
 from server import protocol
 from server.connection_manager import manager
 from server.metrics import metrics
-from server.auth import verify_token
+from server.auth import get_db, verify_token
 from server.delivery import handle_incoming, handle_sync
 from server.protocol import valid_username
 from server import storage
 
 
 router = APIRouter(tags=["SSE"])
+
+# Put in a stream's queue when the same user connects again.
+REPLACED = object()
 
 
 @router.post("/api/messages")
@@ -72,6 +76,14 @@ class SSESender:
     def __init__(self):
         self.queue = asyncio.Queue()
 
+    async def close(self):
+        """End this stream because the same user connected again.
+
+        The REPLACED marker makes the generator send a final REPLACED event
+        and stop, so the browser knows not to reconnect.
+        """
+        await self.queue.put(REPLACED)
+
     async def send(self, msg):
         await self.queue.put(msg)
 
@@ -101,11 +113,8 @@ async def stream(
             detail="Invalid token"
         )
 
-    if user in manager.online:
-        raise HTTPException(
-            status_code=409,
-            detail="Username already connected"
-        )
+    # If this user is already online, manager.connect() below closes the
+    # old connection and keeps this one (see connection_manager.py).
 
     # Parse the per-conversation sequence numbers from the client.
     try:
@@ -173,6 +182,16 @@ async def stream(
 
                 msg = await sender.queue.get()
 
+                if msg is REPLACED:
+                    # A newer connection took over: tell the browser and stop.
+                    yield {
+                        "event": "REPLACED",
+                        "data": json.dumps(protocol.make_error(
+                            "replaced by a newer connection", None
+                        ))
+                    }
+                    return
+
                 if msg["type"] == "MSG":
 
                     if msg["id"] in sent_ids:
@@ -204,6 +223,28 @@ async def stream(
 
 
 
+@router.get("/api/users")
+def get_users(authorization: str | None = Header(default=None)):
+    """List registered contacts for an authenticated user."""
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = verify_token(authorization[len("Bearer "):])
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    with closing(get_db()) as db:
+        rows = db.execute(
+            "SELECT username FROM users WHERE username != ? ORDER BY username COLLATE NOCASE",
+            (user,),
+        ).fetchall()
+
+    return {"users": [
+        {"username": username, "online": username in manager.online}
+        for (username,) in rows
+    ]}
+
+
 @router.get("/api/history/{peer}")
 async def get_chat_history(
     peer: str,
@@ -223,8 +264,7 @@ async def get_chat_history(
     if not valid_username(peer) or peer == user:
         raise HTTPException(status_code=400, detail="Invalid contact")
 
-    # Retrieve the last 100 messages, oldest first.
-    messages = storage.get_history(user, peer)
+    messages = storage.get_after(storage.conv_id(user, peer), 0)
 
     return {"messages": [
         storage.to_wire(message) for message in messages

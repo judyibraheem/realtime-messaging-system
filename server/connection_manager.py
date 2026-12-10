@@ -1,6 +1,11 @@
+"""
+connection_manager.py - who is online and how to reach them.
 
-#self.online = {}
-#self.protocol = {}
+Both protocols (A: WebSocket, B: HTTP + SSE) register their connections here,
+so a user on one protocol can message a user on the other.
+"""
+
+import asyncio
 
 
 class ConnectionManager:
@@ -14,11 +19,18 @@ class ConnectionManager:
     async def connect(self, user, sender, protocol):
         """
         Register a user and broadcast their online status.
-        Replace an older connection if the username is already online.
+
+        If the username is already online, the NEW connection wins and the
+        old one is closed. A phone coming back from airplane mode reconnects
+        before the server has noticed that its old socket is dead; rejecting
+        the new connection would block it until the old one times out.
         """
 
-        if user in self.online:
-            raise ValueError(f"Username '{user}' is already connected")
+        old_sender = self.online.pop(user, None)
+        self.protocol.pop(user, None)
+
+        if old_sender is not None and old_sender is not sender:
+            await self._close_sender(old_sender)
 
         self.online[user] = sender
         self.protocol[user] = protocol
@@ -30,6 +42,23 @@ class ConnectionManager:
             "user": user,
             "online": True
         })
+
+    async def _close_sender(self, sender):
+        """
+        Ask a replaced connection to close. A dead socket may never answer,
+        so wait at most one second and ignore any error: closing an old
+        connection must never block or break the new one.
+        """
+
+        close = getattr(sender, "close", None)
+
+        if close is None:
+            return
+
+        try:
+            await asyncio.wait_for(close(), timeout=1)
+        except Exception:
+            pass
 
     async def send_to(self, user, msg):
         """
