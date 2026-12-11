@@ -11,15 +11,13 @@ from fastapi.responses import JSONResponse
 
 router = APIRouter()
 
-DB_PATH = os.environ.get("CHAT_DB", "chat.db")   #from server.storage import DB_PATH
+DB_PATH = os.environ.get("CHAT_DB", "chat.db")
 
-# Password hashing settings
 ITERATIONS = 100_000
 SALT_SIZE = 16
 
 
 
-# Database
 
 
 def get_db():
@@ -51,11 +49,9 @@ def create_auth_tables():
     conn.close()
 
 
-# Create the tables when this module is loaded
 create_auth_tables()
 
 
-# Password hashing
 
 
 def hash_password(password, salt):
@@ -66,9 +62,9 @@ def hash_password(password, salt):
     password_bytes = password.encode("utf-8")
 
     hashed = hashlib.pbkdf2_hmac(
-        "sha256",    #hashing algorithm
+        "sha256",
         password_bytes,
-        salt,     #random value to make the hash unique
+        salt,
         ITERATIONS
     )
 
@@ -76,7 +72,6 @@ def hash_password(password, salt):
 
 
 
-# Register
 
 @router.post("/api/register")
 async def register(data: dict):
@@ -84,7 +79,6 @@ async def register(data: dict):
     username = data.get("username", "")
     password = data.get("password", "")
 
-    # Username validation
     if not isinstance(username, str):
         return JSONResponse(
             status_code=400,
@@ -99,7 +93,6 @@ async def register(data: dict):
             }
         )
 
-    # Password validation
     if not isinstance(password, str) or len(password) < 6:
         return JSONResponse(
             status_code=400,
@@ -110,7 +103,6 @@ async def register(data: dict):
 
     conn = get_db()
 
-    # Check whether username already exists
     existing = conn.execute(
         "SELECT username FROM users WHERE username = ?",
         (username,)
@@ -124,13 +116,10 @@ async def register(data: dict):
             content={"error": "Username already exists"}
         )
 
-    # Generate a random salt of 16 bytes
     salt = secrets.token_bytes(SALT_SIZE)    
 
-    # Hash the password
     password_hash = hash_password(password, salt)
 
-    # Save user
     conn.execute(
         """
         INSERT INTO users (username, password_hash, salt, created_at)
@@ -154,7 +143,6 @@ async def register(data: dict):
 
 
 
-# Login
 
 
 @router.post("/api/login")
@@ -174,7 +162,6 @@ async def login(data: dict):
         (username,)
     ).fetchone()
 
-    # Same error for nonexistent user or incorrect password
     if user is None:
         conn.close()
 
@@ -185,13 +172,10 @@ async def login(data: dict):
 
     stored_hash, stored_salt = user
 
-    # Convert saved salt from hex back to bytes
     salt = bytes.fromhex(stored_salt)
 
-    # Hash the password the user entered
     entered_hash = hash_password(password, salt)
 
-    # Secure comparison
     if not hmac.compare_digest(entered_hash, stored_hash):
         conn.close()
 
@@ -200,10 +184,8 @@ async def login(data: dict):
             content={"error": "Invalid username or password"}
         )
 
-    # Generate a random session token
     token = secrets.token_hex(16)
 
-    # Save the token
     conn.execute(
         """
         INSERT INTO sessions (token, username, created_at)
@@ -223,7 +205,6 @@ async def login(data: dict):
 
 
 
-# Verify token
 
 
 def verify_token(token):
@@ -255,7 +236,6 @@ def verify_token(token):
 
 
 
-# Logout
 
 @router.post("/api/logout")
 async def logout(data: dict):

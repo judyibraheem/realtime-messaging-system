@@ -12,13 +12,11 @@ import qrcode
 
 app = FastAPI()
 
-# Register the SSE and POST endpoints first.
 app.include_router(sse_router)
 app.include_router(ws_router)
 app.include_router(metrics_router)
 app.include_router(auth_router)
 
-# Serve the browser interface.
 @app.get("/health", response_class=PlainTextResponse)
 async def health():
     return "ok"
@@ -26,7 +24,6 @@ async def health():
 class ClientStaticFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope):
         response = await super().get_response(path, scope)
-        # Revalidate the app shell and scripts so deployments stay in sync.
         response.headers["Cache-Control"] = "no-cache"
         return response
 

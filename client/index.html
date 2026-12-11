@@ -14,7 +14,6 @@
 <body>
     <div class="app">
 
-        <!-- Application Header -->
         <header class="app-header">
             <h1 aria-label="Chat"><span class="brand-mark" aria-hidden="true"></span></h1>
             <button id="contacts-toggle" class="header-action" type="button"
@@ -24,7 +23,6 @@
                     aria-label="Settings" aria-haspopup="dialog">&#9881;</button>
         </header>
 
-        <!-- Login / Register Section -->
         <section id="login-section" class="auth-section">
 
             <h2>Welcome to Chat</h2>
@@ -74,10 +72,8 @@
 
         </section>
 
-        <!-- Chat Section -->
         <main id="chat-section" hidden>
 
-            <!-- Sidebar -->
             <aside id="contacts-sidebar" class="sidebar" aria-label="Contacts">
                 <section id="contacts-section">
                     <h3>Contacts</h3>
@@ -150,7 +146,6 @@
                 <button id="logout-btn" type="button">Logout</button>
             </dialog>
 
-            <!-- Conversation Area -->
             <section class="conversation">
 
                 <header class="conversation-header">
@@ -161,14 +156,12 @@
 
                 </header>
 
-                <!-- Messages -->
                 <div
                     id="messages"
                     class="messages"
                     aria-live="polite">
                 </div>
 
-                <!-- Message Composer -->
                 <div class="message-composer">
 
                     <input id="recipient" type="hidden">
@@ -192,14 +185,11 @@
 
     </div>
 
-    <!-- M1.4 - Encryption libraries -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl/1.0.3/nacl.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tweetnacl-util/0.15.1/nacl-util.min.js"></script>
 
-    <!-- M1.4 - Encryption functions -->
     <script src="js/crypto.js?v=chat-layout-2"></script>
 
-    <!-- Existing project scripts -->
     <script src="js/settings.js?v=chat-layout-2"></script>
     <script src="js/protocol.js?v=chat-layout-2"></script>
     <script src="js/sse_client.js?v=chat-layout-2"></script>

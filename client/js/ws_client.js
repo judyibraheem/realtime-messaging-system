@@ -1,13 +1,4 @@
 
-/*
- * Protocol A - WebSocket Client
- *
- * M1.1: ACK and automatic resend
- * M1.2: Reconnection and synchronization
- * M1.5: Encryption support
- * M1.6: Unicode and phone compatibility
- * M1.7: Benchmark support
- */
 
 const WSClient = {
 
@@ -44,9 +35,6 @@ const WSClient = {
     protocolVersion: 1,
 
 
-    // =========================
-    // CONNECT
-    // =========================
 
     connect(
         token,
@@ -73,9 +61,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // CONNECTION STATUS
-    // =========================
 
     notifyStatus(state) {
 
@@ -86,9 +71,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // OPEN WEBSOCKET
-    // =========================
 
     openSocket() {
 
@@ -114,9 +96,6 @@ const WSClient = {
         this.socket = socket;
 
 
-        // =========================
-        // CONNECTION OPENED
-        // =========================
 
         socket.onopen = () => {
 
@@ -130,7 +109,6 @@ const WSClient = {
 
             this.notifyStatus("connected");
 
-            // Request messages missed while offline.
 
             socket.send(JSON.stringify({
 
@@ -146,7 +124,6 @@ const WSClient = {
                 this.lastSeq
             );
 
-            // Resend unacknowledged messages.
 
             console.log(
                 "Pending messages to resend:",
@@ -165,9 +142,6 @@ const WSClient = {
         };
 
 
-        // =========================
-        // RECEIVE MESSAGE
-        // =========================
 
         socket.onmessage = event => {
 
@@ -193,7 +167,6 @@ const WSClient = {
                 return;
             }
 
-            // Process acknowledgments.
 
             if (message.type === "ACK") {
 
@@ -214,7 +187,6 @@ const WSClient = {
                 return;
             }
 
-            // Stop retrying permanently rejected messages.
 
             if (
                 message.type === "ERROR" &&
@@ -233,8 +205,6 @@ const WSClient = {
                 this.pending.delete(id);
             }
 
-            // Deliver the original message, including
-            // encryption metadata, to the UI.
 
             if (this.onMessage) {
 
@@ -248,9 +218,6 @@ const WSClient = {
         };
 
 
-        // =========================
-        // CONNECTION CLOSED
-        // =========================
 
         socket.onclose = event => {
 
@@ -278,9 +245,6 @@ const WSClient = {
                 return;
             }
 
-            // 4000: the same account connected again somewhere else
-            // (another tab or device). Do not reconnect, or the two
-            // connections would keep replacing each other.
 
             if (event.code === 4000) {
 
@@ -300,9 +264,6 @@ const WSClient = {
         };
 
 
-        // =========================
-        // CONNECTION ERROR
-        // =========================
 
         socket.onerror = error => {
 
@@ -321,9 +282,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // AUTOMATIC RECONNECTION
-    // =========================
 
     scheduleReconnect() {
 
@@ -350,9 +308,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // SEND MESSAGE
-    // =========================
 
     send(to, body, enc = false, nonce = null) {
 
@@ -366,8 +321,6 @@ const WSClient = {
             );
         }
 
-        // Shared message creation helper.
-        // Works on phones over local HTTP.
 
         const message = Protocol.makeMsg(
             to,
@@ -376,7 +329,6 @@ const WSClient = {
             nonce
         );
 
-        // Keep the original message and ID for retries.
 
         this.pending.set(
             message.id,
@@ -399,9 +351,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // TRANSMIT PENDING MESSAGE
-    // =========================
 
     sendPending(id) {
 
@@ -447,7 +396,6 @@ const WSClient = {
             );
         }
 
-        // Resend after 3 seconds if no ACK arrives.
 
         const timer = setTimeout(() => {
 
@@ -469,9 +417,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // ACK HANDLING
-    // =========================
 
     handleAck(message) {
 
@@ -489,7 +434,6 @@ const WSClient = {
 
         this.pending.delete(id);
 
-        // Record the sequence of our own stored message.
 
         this.markSequence(
             original.to,
@@ -513,9 +457,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // LOCAL STORAGE KEYS
-    // =========================
 
     getStorageKey() {
 
@@ -532,9 +473,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // LOAD SYNC STATE
-    // =========================
 
     loadLastSeq() {
 
@@ -587,9 +525,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // SAVE SYNC STATE
-    // =========================
 
     saveSyncState() {
 
@@ -621,9 +556,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // RECORD CONTINUOUS SEQUENCE
-    // =========================
 
     markSequence(peer, seq) {
 
@@ -645,7 +577,6 @@ const WSClient = {
 
         let next = last;
 
-        // Never skip a missing earlier message.
 
         while (seen.has(next + 1)) {
 
@@ -669,9 +600,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // UPDATE RECEIVED SEQUENCE
-    // =========================
 
     updateLastSeq(message) {
 
@@ -689,9 +617,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // CLEAR RETRY TIMERS
-    // =========================
 
     clearRetryTimers() {
 
@@ -704,9 +629,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // BENCHMARK SUPPORT
-    // =========================
 
     sendBenchmark(
         to,
@@ -787,9 +709,6 @@ const WSClient = {
     },
 
 
-    // =========================
-    // INTENTIONAL DISCONNECT
-    // =========================
 
     disconnect() {
 

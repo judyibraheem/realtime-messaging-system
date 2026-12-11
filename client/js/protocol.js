@@ -1,12 +1,9 @@
 
-// Shared message creation helpers for the browser.
 
 const Protocol = {
 
     VERSION: 1,
 
-    // Generate a unique message ID.
-    // Also works on phones using local HTTP.
 
     makeId() {
 
@@ -21,7 +18,6 @@ const Protocol = {
                Math.random().toString(36).slice(2);
     },
 
-    // Create a normal or encrypted chat message.
 
     makeMsg(to, body, enc = false, nonce = null) {
 
@@ -50,7 +46,6 @@ const Protocol = {
         return message;
     },
 
-    // Create a HELLO message.
 
     makeHello(username) {
 
@@ -64,14 +59,12 @@ const Protocol = {
         };
     },
 
-    // Convert a message object into JSON text.
 
     encode(message) {
 
         return JSON.stringify(message);
     },
 
-    // Convert JSON text into a message object.
 
     decode(rawText) {
 
@@ -96,7 +89,6 @@ const Protocol = {
         }
     },
 
-    // Validate username.
 
     validUsername(username) {
 
@@ -104,9 +96,6 @@ const Protocol = {
                /^[A-Za-z0-9]{3,20}$/.test(username);
     },
 
-    // Validate plaintext body.
-    // Array.from counts Unicode code points,
-    // including emojis.
 
     validBody(body) {
 

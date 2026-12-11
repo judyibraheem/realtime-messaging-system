@@ -10,9 +10,6 @@ const Benchmark = (() => {
     const encoder = new TextEncoder();
 
 
-    // =========================
-    // HELPER FUNCTIONS
-    // =========================
 
     function byteLength(text) {
         return encoder.encode(text).length;
@@ -40,9 +37,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // RUN BENCHMARK
-    // =========================
 
     async function run(
         protocol,
@@ -92,7 +86,6 @@ const Benchmark = (() => {
             );
         }
 
-        // Check the selected protocol connection.
 
         if (
             protocol === "A" &&
@@ -142,8 +135,6 @@ const Benchmark = (() => {
                         );
                     }
 
-                    // Identical plaintext format for all modes.
-                    // This makes the comparison fairer.
 
                     const body =
                         `BENCHMARK-RUN-${runNumber}` +
@@ -194,9 +185,6 @@ const Benchmark = (() => {
                         let nonce = null;
 
 
-                        // =========================
-                        // ENCRYPTION MEASUREMENT
-                        // =========================
 
                         if (encrypted) {
 
@@ -245,9 +233,6 @@ const Benchmark = (() => {
                             byteLength(outgoingBody);
 
 
-                        // =========================
-                        // NETWORK RTT MEASUREMENT
-                        // =========================
 
                         let measurement;
 
@@ -294,9 +279,6 @@ const Benchmark = (() => {
                         );
 
 
-                        // =========================
-                        // DECRYPTION MEASUREMENT
-                        // =========================
 
                         if (encrypted) {
 
@@ -373,9 +355,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // GET RAW RESULTS
-    // =========================
 
     function getResults() {
 
@@ -383,9 +362,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // PERFORMANCE SUMMARY
-    // =========================
 
     function getSummary() {
 
@@ -471,9 +447,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // ENCRYPTION COMPARISON
-    // =========================
 
     function getComparison() {
 
@@ -545,9 +518,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // GENERIC CSV EXPORT
-    // =========================
 
     function exportCSV(data, filename) {
 
@@ -619,9 +589,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // DOWNLOAD RESULTS
-    // =========================
 
     function downloadCSV() {
 
@@ -662,9 +629,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // BENCHMARK USER INTERFACE
-    // =========================
 
     function createUI() {
 
@@ -790,9 +754,6 @@ const Benchmark = (() => {
         document.getElementById("benchmark-settings").appendChild(panel);
 
 
-        // =========================
-        // UI ELEMENTS
-        // =========================
 
         const protocolSelect =
             document.getElementById(
@@ -865,9 +826,6 @@ const Benchmark = (() => {
             );
 
 
-        // =========================
-        // ENCRYPTION MODE SELECTOR
-        // =========================
 
         modeSelect.onchange = () => {
 
@@ -876,9 +834,6 @@ const Benchmark = (() => {
         };
 
 
-        // =========================
-        // START BENCHMARK
-        // =========================
 
         startButton.onclick = async () => {
 
@@ -978,9 +933,6 @@ const Benchmark = (() => {
         };
 
 
-        // =========================
-        // DOWNLOAD BUTTONS
-        // =========================
 
         downloadButton.onclick =
             downloadCSV;
@@ -992,9 +944,6 @@ const Benchmark = (() => {
             downloadComparisonCSV;
 
 
-        // =========================
-        // CLEAR RESULTS
-        // =========================
 
         clearButton.onclick = () => {
 
@@ -1018,9 +967,6 @@ const Benchmark = (() => {
         };
 
 
-        // =========================
-        // UPDATE SUMMARY TABLES
-        // =========================
 
         function updateSummary() {
 
@@ -1125,9 +1071,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // INITIALIZE BENCHMARK
-    // =========================
 
     if (document.readyState === "loading") {
 
@@ -1142,9 +1085,6 @@ const Benchmark = (() => {
     }
 
 
-    // =========================
-    // PUBLIC INTERFACE
-    // =========================
 
     return {
 

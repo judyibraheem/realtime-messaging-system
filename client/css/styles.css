@@ -1,6 +1,3 @@
-/* 
-   Lilac Glass messaging interface
-*/
 
 :root {
     --primary: #6536cf;
@@ -41,7 +38,6 @@ body {
     box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
 }
 
-/* Header */
 .app-header {
     background: var(--surface);
     color: var(--text);
@@ -71,7 +67,6 @@ body {
     border: 1px solid var(--border);
 }
 
-/* Auth Card */
 #login-section {
     margin: auto;
     padding: 32px;
@@ -128,7 +123,6 @@ body {
     background: #e2e8f0;
 }
 
-/* Main Chat Layout */
 #chat-section {
     flex: 1;
     min-height: 0;
@@ -180,7 +174,6 @@ body {
     border-color: #fecaca;
 }
 
-/* Contacts & Unread Indicator */
 #online-users {
     list-style: none;
     padding: 0;
@@ -238,7 +231,6 @@ body {
     display: inline-block;
 }
 
-/* Conversation Area */
 .conversation {
     flex: 1;
     min-height: 0;
@@ -316,7 +308,6 @@ body {
     text-align: right;
 }
 
-/* Composer */
 .message-composer {
     flex: none;
     display: flex;
@@ -446,7 +437,6 @@ button:focus-visible {
     outline-offset: 2px;
 }
 
-/* Chat controls and overlays */
 .header-action {
     display: none;
     background: var(--primary-soft);

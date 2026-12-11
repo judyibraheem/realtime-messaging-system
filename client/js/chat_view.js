@@ -1,16 +1,4 @@
 
-/*
- * Chat View
- *
- * Supports:
- * - Separate conversations
- * - Conversation history
- * - Duplicate prevention
- * - Sequence ordering
- * - Message delivery status
- * - Per-conversation encryption
- * - Client-side decryption
- */
 
 const ChatView = {
 
@@ -23,9 +11,6 @@ const ChatView = {
     passphrases: new Map(),
 
 
-    // =========================
-    // SET CURRENT USER
-    // =========================
 
     setCurrentUser(username) {
 
@@ -41,9 +26,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // ENCRYPTION SETTINGS
-    // =========================
 
     setPassphrase(peer, passphrase) {
 
@@ -75,9 +57,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // OPEN CONVERSATION
-    // =========================
 
     open(contact) {
 
@@ -125,9 +104,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // SORT CONVERSATION
-    // =========================
 
     sortConversation(contact) {
 
@@ -157,9 +133,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // ADD MESSAGE
-    // =========================
 
     addMessage(msg) {
 
@@ -188,8 +161,6 @@ const ChatView = {
 
         if (existing) {
 
-            // Update an existing message when
-            // server metadata becomes available.
 
             if (Number.isInteger(msg.seq)) {
 
@@ -228,9 +199,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // MERGE HISTORY
-    // =========================
 
     mergeHistory(contact, messages) {
 
@@ -302,9 +270,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // MARK MESSAGE AS SENT
-    // =========================
 
     markSent(id, seq = null) {
 
@@ -344,9 +309,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // MARK FAILED MESSAGE
-    // =========================
 
     markFailed(id) {
 
@@ -374,9 +336,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // DISPLAY ERROR
-    // =========================
 
     showError(reason, temporary = false) {
 
@@ -400,9 +359,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // CLEAR TEMPORARY ERRORS
-    // =========================
 
     clearTemporaryErrors() {
 
@@ -415,9 +371,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // DECRYPT MESSAGE FOR DISPLAY
-    // =========================
 
     getDisplayBody(msg) {
 
@@ -447,8 +400,6 @@ const ChatView = {
             return "🔒 Encryption library unavailable";
         }
 
-        // Decrypt only for display.
-        // The original stored body remains ciphertext.
 
         const plaintext = Crypto.decrypt(
             msg.body,
@@ -465,9 +416,6 @@ const ChatView = {
     },
 
 
-    // =========================
-    // RENDER CONVERSATION
-    // =========================
 
     render() {
 
@@ -508,7 +456,6 @@ const ChatView = {
             bubble.appendChild(text);
 
 
-            // Encryption indicator.
 
             if (msg.enc === true) {
 
@@ -531,7 +478,6 @@ const ChatView = {
             }
 
 
-            // Timestamp.
 
             const time = document.createElement("span");
 
@@ -553,7 +499,6 @@ const ChatView = {
             bubble.appendChild(time);
 
 
-            // Delivery status for outgoing messages.
 
             if (isSent) {
 

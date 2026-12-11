@@ -19,7 +19,6 @@ from server import storage
 
 router = APIRouter(tags=["SSE"])
 
-# Put in a stream's queue when the same user connects again.
 REPLACED = object()
 
 
@@ -65,7 +64,6 @@ async def post_message(
             content=protocol.make_error(reason, None)
         )
 
-    # M3 handles sender identity, storage, duplicate detection and ACK.
     ack = await handle_incoming(msg, user)
     return ack
 
@@ -113,10 +111,7 @@ async def stream(
             detail="Invalid token"
         )
 
-    # If this user is already online, manager.connect() below closes the
-    # old connection and keeps this one (see connection_manager.py).
 
-    # Parse the per-conversation sequence numbers from the client.
     try:
         last = json.loads(sync)
 
@@ -126,9 +121,6 @@ async def stream(
     except (json.JSONDecodeError, TypeError):
         last = {}
 
-    # EventSource sends this header automatically on its own reconnects.
-    # We log it, but use the per-conversation map for actual synchronization
-    # because sequence numbers are not global across conversations.
     print("SSE RECONNECT Last-Event-ID:", last_event_id)
     print("SSE SYNC STATE:", last)
 
@@ -138,11 +130,8 @@ async def stream(
     metrics.record("connect", "B")
 
     try:
-        # Retrieve missed messages from M3.
-        # Any new live messages arriving now are placed in sender.queue.
         sync_messages = await handle_sync(user, last)
 
-        # Tell the newly connected user who is already online.
         for other in list(manager.online):
             if other != user:
                 await sender.send({
@@ -161,12 +150,9 @@ async def stream(
 
     async def event_generator():
 
-        # Prevent messages found during synchronization from being
-        # delivered a second time if they are also in the live queue.
         sent_ids = set()
 
         try:
-            # STEP 1: Send missed messages first.
             for msg in sync_messages:
 
                 sent_ids.add(msg["id"])
@@ -177,13 +163,11 @@ async def stream(
                     "data": json.dumps(msg)
                 }
 
-            # STEP 2: Send new live messages.
             while True:
 
                 msg = await sender.queue.get()
 
                 if msg is REPLACED:
-                    # A newer connection took over: tell the browser and stop.
                     yield {
                         "event": "REPLACED",
                         "data": json.dumps(protocol.make_error(
@@ -206,14 +190,12 @@ async def stream(
                     }
 
                 else:
-                    # PRESENCE and ERROR events have no conversation seq.
                     yield {
                         "event": msg["type"],
                         "data": json.dumps(msg)
                     }
 
         finally:
-            # An old stream must not disconnect a newer connection.
             if manager.online.get(user) is sender:
                 await manager.disconnect(user)
 

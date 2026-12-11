@@ -24,7 +24,7 @@ import pytest
 from server import delivery, storage
 from server.connection_manager import manager
 
-ROOT = Path(__file__).resolve().parent.parent  # the repo root
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class FakeConnection:
@@ -64,13 +64,12 @@ def count_rows():
         return conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
 
 
-# ---------------------------------------------------------------- no duplication
 
 
 def test_same_id_sent_five_times_gives_one_row_and_one_forward():
     ahmed = connect("ahmed")
     acks = [asyncio.run(delivery.handle_incoming(msg("m1"), "sondos")) for _ in range(5)]
-    assert all(ack == acks[0] for ack in acks)  # always the same ACK
+    assert all(ack == acks[0] for ack in acks)
     assert count_rows() == 1
     assert len(ahmed.received) == 1
 
@@ -89,21 +88,18 @@ def test_resends_arriving_at_the_same_moment_still_give_one_row():
     assert len(ahmed.received) == 1
 
 
-# --------------------------------------------------------------------- no loss
 
 
 def test_messages_for_an_offline_phone_arrive_in_order_through_sync():
-    for i in range(1, 4):  # ahmed is offline
+    for i in range(1, 4):
         ack = asyncio.run(delivery.handle_incoming(msg(f"m{i}"), "sondos"))
         assert ack["type"] == "ACK"
 
     missed = asyncio.run(delivery.handle_sync("ahmed", {}))
     assert [(m["id"], m["seq"]) for m in missed] == [("m1", 1), ("m2", 2), ("m3", 3)]
 
-    # Syncing again after catching up returns nothing (no duplicates by sync).
     assert asyncio.run(delivery.handle_sync("ahmed", {"sondos": 3})) == []
 
-    # One more message arrives later: only that one is returned.
     asyncio.run(delivery.handle_incoming(msg("m4"), "sondos"))
     newer = asyncio.run(delivery.handle_sync("ahmed", {"sondos": 3}))
     assert [m["id"] for m in newer] == ["m4"]
@@ -122,7 +118,6 @@ def test_a_receiver_that_dies_mid_delivery_still_gets_the_message_by_sync():
     assert [m["id"] for m in missed] == ["m1"]
 
 
-# ----------------------------------------------------------------------- order
 
 
 def test_seq_counts_1_2_3_per_conversation_in_both_directions():
@@ -136,7 +131,7 @@ def test_seq_counts_1_2_3_per_conversation_in_both_directions():
     ]
     other = asyncio.run(delivery.handle_incoming(msg("m4", to="omar"), "sondos"))
     assert seqs == [1, 2, 3]
-    assert other["seq"] == 1  # a different conversation counts on its own
+    assert other["seq"] == 1
 
 
 def test_messages_arriving_together_get_unique_gap_free_seq_numbers():
@@ -163,10 +158,9 @@ def test_threads_racing_on_the_database_never_share_a_seq():
         list(pool.map(writer, range(8)))
 
     rows = storage.get_after("ahmed|sondos", 0)
-    assert [row["seq"] for row in rows] == list(range(1, 201))  # 200 distinct, no gaps
+    assert [row["seq"] for row in rows] == list(range(1, 201))
 
 
-# ----------------------------------------------------------------- persistence
 
 
 def run_python(code, db_path):
@@ -189,7 +183,7 @@ for i in range(1, 4):
     storage.save_message({"id": f"m{i}", "from": "sondos", "to": "ahmed", "body": f"text {i}", "ts": 1})
 print(json.dumps("saved"))
 """
-    run_python(first_run, db_path)  # process 1 ends here: the "server" is stopped
+    run_python(first_run, db_path)
 
     second_run = """
 import json
@@ -203,7 +197,7 @@ print(json.dumps({
     "resend_seq": old["seq"], "resend_is_new": old_is_new,
 }))
 """
-    result = run_python(second_run, db_path)  # process 2 = the restarted server
-    assert result["bodies"] == ["text 1", "text 2", "text 3"]  # nothing was lost
-    assert result["new_seq"] == 4 and result["new_is_new"] is True  # seq continues
-    assert result["resend_seq"] == 1 and result["resend_is_new"] is False  # still deduped
+    result = run_python(second_run, db_path)
+    assert result["bodies"] == ["text 1", "text 2", "text 3"]
+    assert result["new_seq"] == 4 and result["new_is_new"] is True
+    assert result["resend_seq"] == 1 and result["resend_is_new"] is False

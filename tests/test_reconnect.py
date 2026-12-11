@@ -73,7 +73,6 @@ def test_dead_old_connection_does_not_block():
         new = FakeSender()
 
         await manager.connect("sondos", HangingSender(), "A")
-        # Must return within about 1 second even though close() hangs.
         await asyncio.wait_for(manager.connect("sondos", new, "A"), 3)
 
         assert manager.online["sondos"] is new

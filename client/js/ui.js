@@ -3,7 +3,6 @@ console.log("UI.JS FILE LOADED");
 
 document.addEventListener("DOMContentLoaded", () => {
 
-    // DOM elements
 
     const loginSection = document.getElementById("login-section");
     const chatSection = document.getElementById("chat-section");
@@ -80,7 +79,6 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("encryption-status");
 
 
-    // Application state
 
     let activeProtocol = null;
     let authToken = null;
@@ -92,9 +90,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const historyRequests = new Map();
 
 
-    // =========================
-    // PER-CHAT ENCRYPTION
-    // =========================
 
     const encryptionSettings = new Map();
 
@@ -202,9 +197,6 @@ document.addEventListener("DOMContentLoaded", () => {
     );
 
 
-    // =========================
-    // CONTACTS
-    // =========================
 
     function setContactUnread(username, isUnread) {
 
@@ -317,9 +309,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // CONVERSATION HISTORY
-    // =========================
 
     async function loadConversationHistory(peer) {
 
@@ -450,9 +439,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // HANDLE SERVER MESSAGES
-    // =========================
 
     function handleMessage(message) {
 
@@ -522,9 +508,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // SESSION MANAGEMENT
-    // =========================
 
     function saveSession(username, token, protocol) {
 
@@ -551,14 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // REPLACED BY ANOTHER CONNECTION
-    // =========================
 
-    // The same account opened the chat in another tab or on another
-    // device, and the server kept that newer connection. This page
-    // stops reconnecting but keeps the saved login; reloading it takes
-    // the connection back.
 
     function showReplaced() {
         settingsDialog.close();
@@ -571,9 +547,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // CONNECT TO CHAT
-    // =========================
 
     function connectToChat(token, username, protocol) {
         setContactsOpen(false);
@@ -598,7 +571,6 @@ document.addEventListener("DOMContentLoaded", () => {
         connectButton.disabled = false;
 
 
-        // PROTOCOL A - WEBSOCKET
 
         if (protocol === "ws") {
 
@@ -684,7 +656,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
 
-        // PROTOCOL B - HTTP/SSE
 
         else {
 
@@ -739,9 +710,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // LOGIN
-    // =========================
 
     connectButton.addEventListener("click", async () => {
 
@@ -827,9 +795,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // =========================
-    // REGISTER
-    // =========================
 
     registerButton.addEventListener("click", async () => {
 
@@ -911,9 +876,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // =========================
-    // RESTORE SESSION
-    // =========================
 
     function restoreSession() {
 
@@ -951,9 +913,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // LOGOUT
-    // =========================
 
     logoutButton.addEventListener("click", () => {
         settingsDialog.close();
@@ -990,9 +949,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // =========================
-    // SHARED ENCRYPTION FUNCTION
-    // =========================
 
     function prepareMessage(peer, plaintext) {
 
@@ -1033,9 +989,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // SEND MESSAGE
-    // =========================
 
     async function sendMessage() {
 
@@ -1087,7 +1040,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
             sendButton.disabled = true;
 
-            // Both protocols use the same encryption code.
 
             const payload = prepareMessage(
                 recipient,
@@ -1097,7 +1049,6 @@ document.addEventListener("DOMContentLoaded", () => {
             let message;
 
 
-            // PROTOCOL A
 
             if (selectedProtocol === "ws") {
 
@@ -1116,7 +1067,6 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
 
-            // PROTOCOL B
 
             else if (selectedProtocol === "sse") {
 
@@ -1182,7 +1132,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
             }
 
-            // Only clear the original draft.
 
             if (messageInput.value === plaintext) {
 
@@ -1205,9 +1154,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // =========================
-    // EVENT LISTENERS
-    // =========================
 
     sendButton.addEventListener("pointerdown", event => {
         if (document.activeElement === messageInput) event.preventDefault();
@@ -1243,9 +1189,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // =========================
-    // START APPLICATION
-    // =========================
 
     resetEncryptionSettings();
 

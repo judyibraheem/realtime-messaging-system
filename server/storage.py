@@ -22,7 +22,6 @@ from contextlib import contextmanager
 
 from server.protocol import VERSION
 
-# Tests change this to a separate file (storage.DB_PATH = "test.db").
 DB_PATH = os.environ.get("CHAT_DB", "chat.db")
 
 SCHEMA = """
@@ -131,7 +130,7 @@ def save_message(msg):
     """
     conv = conv_id(msg["from"], msg["to"])
     with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")  # lock: check + number + insert is atomic
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
             "SELECT * FROM messages WHERE id = ?", (msg["id"],)
         ).fetchone()

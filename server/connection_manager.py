@@ -35,7 +35,6 @@ class ConnectionManager:
         self.online[user] = sender
         self.protocol[user] = protocol
 
-        # Notify everyone that this user is online
         await self.broadcast({
             "v": 1,
             "type": "PRESENCE",
@@ -142,5 +141,4 @@ class ConnectionManager:
         })
 
 
-# One shared instance used by both protocols
 manager = ConnectionManager()
