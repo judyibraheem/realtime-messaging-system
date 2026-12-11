@@ -674,27 +674,10 @@ const Benchmark = (() => {
             return;
         }
 
-        const panel =
-            document.createElement("section");
-
+        const panel = document.createElement("details");
         panel.id = "benchmark-panel";
-
-        panel.style.cssText = `
-            margin: 20px;
-            padding: 20px;
-            border: 1px solid #ccc;
-            border-radius: 10px;
-            max-width: 1000px;
-            overflow-x: auto;
-        `;
-
         panel.innerHTML = `
-
-            <h2>
-                Protocol and Encryption Benchmark
-                (M2.6 / M1.7)
-            </h2>
-
+            <summary>Protocol and Encryption Benchmark</summary>
             <label for="benchmark-protocol">
                 Protocol:
             </label>
@@ -804,7 +787,7 @@ const Benchmark = (() => {
             </div>
         `;
 
-        document.body.appendChild(panel);
+        document.getElementById("benchmark-settings").appendChild(panel);
 
 
         // =========================

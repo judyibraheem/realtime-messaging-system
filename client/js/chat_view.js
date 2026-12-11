@@ -474,6 +474,10 @@ const ChatView = {
         const container =
             document.getElementById("messages");
 
+        const scrollTop = container.scrollTop;
+        const followLatest = container.dataset.contact !== this.currentContact ||
+            container.scrollHeight - container.clientHeight - scrollTop < 32;
+        container.dataset.contact = this.currentContact ?? "";
         container.replaceChildren();
 
         if (!this.currentContact) return;
@@ -586,6 +590,6 @@ const ChatView = {
             container.appendChild(bubble);
         }
 
-        container.scrollTop = container.scrollHeight;
+        container.scrollTop = followLatest ? container.scrollHeight : scrollTop;
     }
 };

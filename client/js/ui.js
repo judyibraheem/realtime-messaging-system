@@ -6,25 +6,50 @@ document.addEventListener("DOMContentLoaded", () => {
     // DOM elements
 
     const loginSection = document.getElementById("login-section");
-    const backToContacts = document.getElementById("back-to-contacts");
-    backToContacts.addEventListener("click", () => {
-        document.activeElement.blur();
-        document.getElementById("chat-section").classList.remove("conversation-open");
-        document.querySelector("#online-users li.active")?.focus({ preventScroll: true });
+    const chatSection = document.getElementById("chat-section");
+    const contactsToggle = document.getElementById("contacts-toggle");
+    const contactsDismiss = document.getElementById("contacts-dismiss");
+    const settingsButton = document.getElementById("settings-open");
+    const settingsDialog = document.getElementById("settings-dialog");
+    const mobileLayout = window.matchMedia("(max-width: 700px)");
+
+    function setContactsOpen(open) {
+        chatSection.classList.toggle("contacts-open", open);
+        contactsToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    contactsToggle.addEventListener("click", () => {
+        setContactsOpen(!chatSection.classList.contains("contacts-open"));
+    });
+    contactsDismiss.addEventListener("click", () => {
+        setContactsOpen(false);
+        contactsToggle.focus({ preventScroll: true });
+    });
+    chatSection.addEventListener("keydown", event => {
+        if (event.key === "Escape" && chatSection.classList.contains("contacts-open")) {
+            contactsDismiss.click();
+        }
+    });
+    mobileLayout.addEventListener("change", () => setContactsOpen(false));
+    settingsButton.addEventListener("click", () => {
+        setContactsOpen(false);
+        settingsDialog.showModal();
     });
 
     const viewport = window.visualViewport;
     if (viewport) {
+        const messages = document.getElementById("messages");
         const fitViewport = () => {
+            const atBottom = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 32;
             const root = document.documentElement;
             root.style.setProperty("--viewport-height", viewport.height + "px");
             root.style.setProperty("--viewport-top", viewport.offsetTop + "px");
+            if (atBottom) messages.scrollTop = messages.scrollHeight;
         };
         viewport.addEventListener("resize", fitViewport);
         viewport.addEventListener("scroll", fitViewport);
         fitViewport();
     }
-    const chatSection = document.getElementById("chat-section");
 
     const usernameInput = document.getElementById("username");
     const passwordInput = document.getElementById("password");
@@ -407,14 +432,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function openConversation(peer) {
-        if (Protocol.validUsername(peer) && peer !== ChatView.currentUser) {
-            chatSection.classList.add("conversation-open");
-        }
-
         if (!Protocol.validUsername(peer)) return;
 
         if (peer === ChatView.currentUser) return;
 
+        if (chatSection.classList.contains("contacts-open")) {
+            setContactsOpen(false);
+            contactsToggle.focus({ preventScroll: true });
+        }
         addContact(peer);
 
         ChatView.open(peer);
@@ -536,6 +561,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // the connection back.
 
     function showReplaced() {
+        settingsDialog.close();
 
         activeProtocol = null;
 
@@ -550,7 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // =========================
 
     function connectToChat(token, username, protocol) {
-        chatSection.classList.remove("conversation-open");
+        setContactsOpen(false);
 
         authToken = token;
 
@@ -930,6 +956,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // =========================
 
     logoutButton.addEventListener("click", () => {
+        settingsDialog.close();
 
         activeProtocol = null;
 
@@ -1162,8 +1189,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 messageInput.value = "";
             }
 
-            messageInput.focus({ preventScroll: true });
-
         } catch (error) {
 
             console.error("Sending failed:", error);
@@ -1184,6 +1209,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // EVENT LISTENERS
     // =========================
 
+    sendButton.addEventListener("pointerdown", event => {
+        if (document.activeElement === messageInput) event.preventDefault();
+    });
+
     sendButton.addEventListener(
         "click",
         sendMessage
@@ -1193,6 +1222,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (
             event.key === "Enter" &&
+            !mobileLayout.matches &&
             !event.shiftKey &&
             !event.isComposing
         ) {
@@ -1203,17 +1233,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    recipientInput.addEventListener("change", () => {
-
-        const recipient = recipientInput.value.trim();
-
-        if (
-            Protocol.validUsername(recipient) &&
-            recipient !== ChatView.currentUser
-        ) {
-
-            openConversation(recipient);
-        }
+    document.getElementById("recipient-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const search = document.getElementById("recipient-search");
+        const recipient = search.value.trim();
+        if (!Protocol.validUsername(recipient) || recipient === ChatView.currentUser) return;
+        openConversation(recipient);
+        search.value = "";
     });
 
 
