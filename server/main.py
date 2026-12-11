@@ -2,6 +2,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import PlainTextResponse
+from starlette.types import Scope
 from server.sse_routes import router as sse_router 
 from server.ws_routes import router as ws_router
 from server.metrics import router as metrics_router
@@ -22,9 +23,17 @@ app.include_router(auth_router)
 async def health():
     return "ok"
 
+class ClientStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope):
+        response = await super().get_response(path, scope)
+        # Revalidate the app shell and scripts so deployments stay in sync.
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 app.mount(
     "/",
-    StaticFiles(directory="client", html=True),
+    ClientStaticFiles(directory="client", html=True),
     name="client"
 )
 
