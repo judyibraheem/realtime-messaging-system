@@ -107,4 +107,5 @@ Four phones chat through one laptop server on the same Wi-Fi. The phones run a m
 3. Live server metrics (online users, connections per protocol, messages and bytes per second, errors), updated every second: `http://<laptop IP>:8000/dashboard.html`.
 4. Tests: `python -m pytest tests/`. Load test: start the server, then `python bench/load.py`.
 5. Measurements: in the chat, open Settings, then **Report Tests**. Each test (A vs B, encrypted vs unencrypted, scalability, near vs far) is one button and shows the result as a table; **Download CSV** saves the raw runs.
-6. More: `docs/setup.md` (setup, troubleshooting, demo-day checklist) and `docs/protocols.md` (message formats).
+6. Design document (3-page PDF): `docs/Report.pdf`.
+7. More: `docs/setup.md` (setup, troubleshooting, demo-day checklist) and `docs/protocols.md` (message formats).
