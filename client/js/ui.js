@@ -483,8 +483,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (Array.isArray(message.users)) {
 
-                for (const username of message.users) addContact(username, true);
-            } else {
+                for (const username of message.users) {
+                    if (!TeamTests.isTestAccount(username)) addContact(username, true);
+                }
+            } else if (!TeamTests.isTestAccount(message.user)) {
                 addContact(message.user, !!message.online);
             }
         }
