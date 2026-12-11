@@ -1,1 +1,7 @@
 run,setting,latency_ms,bytes,notes
+1,Near,8.66,130,rtt_ms=17.32; min_rtt_ms=15; max_rtt_ms=26; acked=100/100; distance=1m / 0walls; bars=4 of 4
+2,Near,9.08,130,rtt_ms=18.16; min_rtt_ms=16; max_rtt_ms=34; acked=100/100; distance=1m / 0walls; bars=4 of 4
+3,Near,8.72,130,rtt_ms=17.45; min_rtt_ms=15; max_rtt_ms=22; acked=100/100; distance=1m / 0walls; bars=4 of 4
+1,Far,10.06,130,rtt_ms=20.12; min_rtt_ms=13; max_rtt_ms=69; acked=100/100; distance=30m / 2walls; bars=2 of 4
+2,Far,9.83,130,rtt_ms=19.66; min_rtt_ms=13; max_rtt_ms=49; acked=100/100; distance=30m / 2walls; bars=2 of 4
+3,Far,9.6,130,rtt_ms=19.2; min_rtt_ms=13; max_rtt_ms=49; acked=100/100; distance=30m / 2walls; bars=2 of 4
