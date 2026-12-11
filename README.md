@@ -73,7 +73,8 @@ Four phones chat through one laptop server on the same Wi-Fi. The phones run a m
 
 ### End-to-end encryption
 - Both phones type the same passphrase for a chat and switch the lock on. The key is the first 32 bytes of the SHA-512 hash of the passphrase (tweetnacl). Each message is encrypted with `secretbox` (XSalsa20-Poly1305) and a fresh random 24-byte nonce; body and nonce are sent as Base64 with `enc: true`.
-- The server stores and forwards only ciphertext, so it cannot read locked messages (the `body` column in the database is unreadable). A wrong passphrase shows "Cannot decrypt" and never crashes.
+- The server stores and forwards only ciphertext, so it cannot read locked messages (the `body` column in the database is unreadable). The server terminal prints one `[MSG]` line per message, so you can see that a locked message reaches the server as ciphertext. A wrong passphrase shows "Cannot decrypt" and never crashes.
+- The phones download tweetnacl from a CDN, so they need internet access (for example a hotspot with mobile data) for the lock to work.
 - Limit: a hashed passphrase is a simple shared key. Real apps use a key exchange.
 
 ## 6. Performance evaluation
@@ -91,18 +92,19 @@ Four phones chat through one laptop server on the same Wi-Fi. The phones run a m
 
 - All 5,400 messages were acknowledged; none was lost. Each client waits for its ACK, so with more clients every message waits longer while total throughput rises slowly. One database save takes about 10.5 ms on this laptop, which limits throughput to roughly 95 messages per second.
 
-**Protocol comparison, encryption comparison and distance** (fill from the CSVs in `bench/`):
+**Protocol comparison, encryption comparison and distance** (3 runs of 100 messages each, measured with the Report Tests panel or the benchmark panel):
 
 | Metric | Setting | Round trip (ms) | Bytes per message | Finding |
 |---|---|---|---|---|
-| A vs B (100 messages, 3 runs) | WebSocket / POST + SSE | 0.79 / 12.67 | ~151.9 / 1459.9 + HTTP headers | A was ~16x faster here (B 11.87 ms slower); min/max RTT 0.4–2.3 ms (A) vs 10.3–24.3 ms (B) |
-| Encrypted vs unencrypted | lock on / off | ___ / ___ | ___ / ___ | ___ |
-| Near vs far from the router | 1 m / other room | ___ / ___ | n/a | ___ |
+| A vs B (laptop only, no Wi-Fi) | WebSocket / POST + SSE | 0.79 / 12.67 | ~151.9 / 145.9 + HTTP headers | B was 11.9 ms slower: every POST is a new HTTP request with full headers, while A reuses one socket |
+| Encrypted vs unencrypted | lock on / off | 130.98 / 123.00 | 212 / 130 | The nonce and ciphertext add 82 bytes; encrypting takes only 0.26 ms |
+| Near vs far from the router (phone, Wi-Fi) | 1 m, 0 walls / 30 m, 2 walls | 17.64 / 19.66 | 130 / 130 | Far was only 2 ms slower on average, but its slowest message doubled (34 to 69 ms); no message was lost (`bench/near-far.csv`) |
 
 ## 7. How to run
 
 1. `python -m venv .venv`, activate it, then `pip install -r requirements.txt`.
 2. `python -m server.main` prints the URL and QR code. Open it on each phone, register an account, choose protocol A or B, and chat. Optional: switch on the lock with a shared passphrase.
-3. Live server metrics (connections per protocol, messages and bytes per second, errors): `http://<laptop IP>:8000/dashboard.html`.
+3. Live server metrics (online users, connections per protocol, messages and bytes per second, errors), updated every second: `http://<laptop IP>:8000/dashboard.html`.
 4. Tests: `python -m pytest tests/`. Load test: start the server, then `python bench/load.py`.
-5. More: `docs/setup.md` (setup, troubleshooting, demo-day checklist) and `docs/protocols.md` (message formats).
+5. Measurements: in the chat, open Settings, then **Report Tests**. Each test (A vs B, encrypted vs unencrypted, scalability, near vs far) is one button and shows the result as a table; **Download CSV** saves the raw runs.
+6. More: `docs/setup.md` (setup, troubleshooting, demo-day checklist) and `docs/protocols.md` (message formats).

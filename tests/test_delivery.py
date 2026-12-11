@@ -114,6 +114,19 @@ def test_a_dead_receiver_does_not_break_the_sender():
     assert ack["type"] == "ACK"  # stored anyway, ahmed gets it through sync
 
 
+def test_arabic_text_is_delivered_even_if_the_terminal_cannot_print_it(monkeypatch, capsys):
+    """The [MSG] log line must never stop a delivery (a Windows terminal is cp1252)."""
+    import io
+    import sys
+    narrow = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", narrow)
+    ahmed = FakeConnection()
+    manager.online["ahmed"] = ahmed
+    ack = run(delivery.handle_incoming(msg("ar1", body="مرحبا \"hi\" {|}"), "sondos"))
+    assert ack["type"] == "ACK"
+    assert ahmed.received[0]["body"] == "مرحبا \"hi\" {|}"
+
+
 def test_sync_returns_only_newer_messages_in_seq_order():
     for i in range(1, 5):
         run(delivery.handle_incoming(msg(f"m{i}"), "sondos"))

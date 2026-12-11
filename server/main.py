@@ -63,4 +63,13 @@ if __name__ == "__main__":
     else:
         print("Could not detect the LAN IP. Check it with ipconfig.", flush=True)
 
-    uvicorn.run(app, host="0.0.0.0", port=8000,timeout_graceful_shutdown=5,)
+    # A WebSocket ping every 5 s: a phone that vanishes (airplane mode) misses
+    # the pong and is removed within about 10 s, so the online count drops.
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=8000,
+        timeout_graceful_shutdown=5,
+        ws_ping_interval=5,
+        ws_ping_timeout=5,
+    )

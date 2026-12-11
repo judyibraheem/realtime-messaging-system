@@ -1,262 +1,91 @@
+# Messaging protocol specification
 
-#  Messaging Protocol Specification
+Both application protocols carry the same JSON messages:
 
-## 1. Overview
+- **Protocol A:** JSON over one WebSocket (`/ws?token=...`). Each message is one text frame.
+- **Protocol B:** HTTP POST to send (`/api/messages`) and Server-Sent Events to receive (`/api/stream?token=...`).
 
-This project implements a real-time client-server messaging system.
+Protocol version: `1`. The server code for these rules is in `server/protocol.py` (`validate()`), and the browser code is in `client/js/protocol.js`.
 
-All application messages use JSON format.
+## 1. Message types
 
-The application supports two communication protocols:
-
-- Protocol A: WebSocket
-- Protocol B: HTTP POST + Server-Sent Events (SSE)
-
-Both protocols use the same JSON message format.
-
-Protocol version: 1
-
-## 2. Message Types
-
-| Type | Direction | Description |
+| Type | Direction | Meaning |
 |---|---|---|
-| HELLO | Client to Server | Identifies a connecting user |
-| MSG | Client and Server | Transfers chat messages |
-| PRESENCE | Server to Client | Reports online/offline status |
-| ERROR | Server to Client | Reports message errors |
+| `MSG` | phone to server, server to phone | a chat message |
+| `ACK` | server to sender | "your message was stored as number `seq`" |
+| `SYNC` | phone to server (A only) | "send me what I missed" |
+| `PRESENCE` | server to phones | a user came online or went offline |
+| `ERROR` | server to phone | a message was rejected, and why |
 
-## 3. Message Fields
+## 2. Fields
 
-| Field | Data Type | Description |
+| Field | Type | Meaning |
 |---|---|---|
-| v | Integer | Protocol version |
-| type | String | Message type |
-| username | String | Username during connection |
-| id | String | Unique message identifier |
-| from | String | Sender username |
-| to | String | Recipient username |
-| body | String | Message text |
-| ts | Integer | Timestamp in milliseconds |
-| user | String | User whose status changed |
-| online | Boolean | Online or offline status |
-| users | Array | List of online users |
-| reason | String | Error description |
-| ref_id | String | ID of the rejected message |
+| `v` | integer | protocol version, always 1 |
+| `type` | string | one of the types above |
+| `id` | string | unique message id made by the phone; a resend keeps the same id |
+| `from` | string | sender, set by the server from the login token, never trusted from the phone |
+| `to` | string | receiver's username |
+| `body` | string | the text (1 to 2000 characters), or Base64 ciphertext when `enc` is true |
+| `ts` | integer | time the phone created the message, in milliseconds |
+| `seq` | integer | number of the message inside its conversation (1, 2, 3...), set by the server |
+| `ts_server` | integer | time the server stored the message, in milliseconds |
+| `enc` | boolean | true when the body is encrypted |
+| `nonce` | string | Base64 24-byte nonce, only when `enc` is true |
+| `last` | object | in `SYNC`: the last `seq` the phone has for each contact, e.g. `{"nour": 41}` |
+| `user`, `online` | string, boolean | in `PRESENCE`: who changed and whether they are online |
+| `reason`, `ref_id` | string, string or null | in `ERROR`: what went wrong, and the `id` of the rejected message |
 
-## 4. Message Formats
+## 3. Examples
 
-### 4.1 HELLO
-
-Sent by the client when connecting to the server.
-
-Required fields:
-- v
-- type
-- username
-
-Example:
+Phone sends:
 
 ```json
-{
-  "v": 1,
-  "type": "HELLO",
-  "username": "sara"
-}
+{"v": 1, "type": "MSG", "id": "k3f9a1", "to": "nour", "body": "Hello!", "ts": 1765400000000}
 ```
 
-### 4.2 MSG
-
-Used to send a chat message.
-
-Required client fields:
-- v
-- type
-- id
-- to
-- body
-- ts
-
-Example:
+Server answers the sender:
 
 ```json
-{
-  "v": 1,
-  "type": "MSG",
-  "id": "abc123",
-  "to": "mona",
-  "body": "Hello!",
-  "ts": 1760520000000
-}
+{"v": 1, "type": "ACK", "id": "k3f9a1", "seq": 42, "ts_server": 1765400000012}
 ```
 
-The server sets the "from" field using the connected
-user's identity.
-
-Example forwarded message:
+Server forwards to the receiver:
 
 ```json
-{
-  "v": 1,
-  "type": "MSG",
-  "id": "abc123",
-  "from": "sara",
-  "to": "mona",
-  "body": "Hello!",
-  "ts": 1760520000000
-}
+{"v": 1, "type": "MSG", "id": "k3f9a1", "seq": 42, "from": "sondos", "to": "nour",
+ "body": "Hello!", "ts": 1765400000000, "ts_server": 1765400000012}
 ```
 
-### 4.3 PRESENCE
-
-Sent by the server when a user's online status changes.
-
-Required fields:
-- v
-- type
-- user
-- online
-
-Example:
+After reconnecting, a phone on protocol A sends:
 
 ```json
-{
-  "v": 1,
-  "type": "PRESENCE",
-  "user": "sara",
-  "online": true
-}
+{"v": 1, "type": "SYNC", "last": {"sondos": 41}}
 ```
 
-The server can also send the full list of online users.
-
-Example:
+Rejected message:
 
 ```json
-{
-  "v": 1,
-  "type": "PRESENCE",
-  "users": ["sara", "mona"]
-}
+{"v": 1, "type": "ERROR", "reason": "body too long", "ref_id": "k3f9a1"}
 ```
 
-### 4.4 ERROR
+## 4. Rules
 
-Sent by the server when a message is rejected.
+1. Every message must be a JSON object with `v` = 1 and a known `type`.
+2. A `MSG` needs `id`, `to`, `body` and `ts`. Usernames are 3 to 20 letters or digits.
+3. The server ignores any `from` sent by a phone and uses the logged-in user.
+4. The server stores a message **before** sending the `ACK`. No ACK means the phone resends the same `id` after 3 seconds.
+5. A message whose `id` is already stored is not stored or forwarded again; the sender gets the same `ACK` (no duplicates).
+6. `seq` counts 1, 2, 3 in each conversation, so the screen can sort messages and the phone knows what it missed.
+7. On reconnect the server sends every message newer than the phone's `last` value. Protocol A asks with `SYNC`; protocol B puts the same map in the stream URL (`&sync=...`).
+8. A bad message never crashes the server: it answers `ERROR` and keeps the connection open.
 
-Required fields:
-- v
-- type
-- reason
-- ref_id
+## 5. Protocol B details
 
-Example:
+- Send: `POST /api/messages` with header `Authorization: Bearer <token>` and the `MSG` as the body. The HTTP response is the `ACK` (or an `ERROR`).
+- Receive: `GET /api/stream?token=...&sync=...` stays open (`text/event-stream`). Each event has `event: <type>`, `id: <seq>` and `data: <JSON>`. The server sends a keep-alive ping every 15 seconds.
+- If the same user connects again, the old stream gets a `REPLACED` event and stops.
 
-```json
-{
-  "v": 1,
-  "type": "ERROR",
-  "reason": "user offline",
-  "ref_id": "abc123"
-}
-```
+## 6. Error reasons
 
-## 5. Validation Rules
-
-All incoming messages must follow these rules:
-
-1. The message must be valid JSON.
-2. The message must be a JSON object.
-3. The protocol version must be 1.
-4. The message type must be supported.
-5. All required fields must exist.
-6. Fields must have the correct data types.
-7. Usernames must contain 3 to 20 letters or digits.
-8. Message bodies must contain 1 to 2000 characters.
-9. Message IDs must be nonempty strings.
-10. Timestamps must be integers.
-11. The server must not trust a client-supplied "from" field.
-12. Invalid messages must not crash the server.
-
-## 6. Error Reasons
-
-Possible errors include:
-
-- bad JSON
-- unknown type
-- missing field
-- invalid field type
-- invalid username
-- empty body
-- body too long
-- unsupported version
-- user offline
-
-## 7. Python Function Contracts
-
-File: server/protocol.py
-
-### validate(raw_text)
-
-Purpose:
-Parse and validate an incoming JSON message.
-
-Returns:
-- (msg, None) if valid
-- (None, reason) if invalid
-
-The function must not raise an exception for malformed input.
-
-### make_msg(...)
-
-Purpose:
-Create a correctly formatted chat message.
-
-### make_presence(...)
-
-Purpose:
-Create a presence notification.
-
-### make_error(reason, ref_id)
-
-Purpose:
-Create an error message.
-
-## 8. JavaScript Function Contracts
-
-File: client/js/protocol.js
-
-### Protocol.makeId()
-
-Purpose:
-Generate a unique message identifier.
-
-### Protocol.makeMsg(to, body)
-
-Purpose:
-Create a chat message with:
-- v
-- type
-- id
-- to
-- body
-- ts
-
-## 9. Implementation Notes
-
-- Both communication protocols must use the same JSON format.
-- Message validation is shared between Protocol A and Protocol B.
-- The server determines the sender's username.
-- The connection manager handles message delivery.
-- Invalid messages must be rejected safely.
-- The message format can be extended in later versions.
-
-## 10. Details Requiring Team Agreement
-
-Before final integration, confirm:
-
-- Exact parameters for Python message builders.
-- Username case sensitivity.
-- Handling of duplicate usernames.
-- Representation of ref_id when no message ID exists.
-- The precise format of the online-users list.
-- Handling of unexpected message types from clients.
+`bad JSON`, `message must be a JSON object`, `unsupported version`, `unknown type`, `unsupported message type`, `missing field: <name>`, `invalid message id`, `invalid recipient`, `invalid timestamp`, `empty body`, `body too long`, `encrypted body too long`, `invalid sync state`, `duplicate id`, `server error`, `Invalid token`, `Not connected`.

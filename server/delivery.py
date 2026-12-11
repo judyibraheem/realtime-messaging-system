@@ -35,6 +35,26 @@ def make_ack(row):
     }
 
 
+def log_message(row, is_new):
+    """Print one line per message so the server log shows what it stores.
+
+    For an encrypted chat the body printed here is ciphertext: this is how we
+    show that the server never sees the plaintext.
+    ascii() writes Arabic or emoji as \\u escapes, because a Windows terminal
+    cannot always print them, and a log line must never stop a delivery.
+    """
+    kind = "encrypted" if row["enc"] else "plaintext"
+    status = "new" if is_new else "resent copy, ignored"
+    try:
+        print(
+            f"[MSG] {row['sender']} -> {row['receiver']} seq={row['seq']} "
+            f"({kind}, {status}) body={ascii(row['body'][:60])}",
+            flush=True,
+        )
+    except Exception:
+        pass
+
+
 async def handle_incoming(msg, user):
     """Store, number, acknowledge and forward one validated MSG.
 
@@ -45,7 +65,7 @@ async def handle_incoming(msg, user):
     instead if the message could not be stored; the sender then gets no ACK
     and its client resends the same id after its timeout (so nothing is lost).
     """
-    msg["from"] = user
+    msg["from"] = user  # the server decides who is sending
 
     try:
         row, is_new = storage.save_message(msg)
@@ -53,14 +73,18 @@ async def handle_incoming(msg, user):
         metrics.record("error", manager.protocol.get(user))
         return make_error("server error", msg.get("id"))
 
+    # The id exists but belongs to someone else: do not treat it as a resend.
     if row["sender"] != user:
         metrics.record("error", manager.protocol.get(user))
         return make_error("duplicate id", msg["id"])
 
     ack = make_ack(row)
+    log_message(row, is_new)
     if not is_new:
-        return ack
+        return ack  # a resend: same ACK as before, nothing forwarded again
 
+    # New message. send_to() returns False if the receiver is offline. That is
+    # not an error any more: the message is stored and arrives through sync.
     await manager.send_to(row["receiver"], storage.to_wire(row))
     return ack
 
@@ -96,6 +120,7 @@ async def handle_history(user, peer):
 
     conv = storage.conv_id(user, peer)
 
+    # Retrieve the conversation from its beginning.
     rows = storage.get_after(conv, 0)
 
     return [storage.to_wire(row) for row in rows]

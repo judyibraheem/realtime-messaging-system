@@ -1,9 +1,18 @@
+/* team_tests.js - one-button measurements for the report metrics.
+ *
+ *   6.1 Protocol A vs B         6.2 Encrypted vs unencrypted
+ *   6.3 Scalability             6.4 Near vs far from the router
+ *
+ * The tests use their own accounts (bench...), created the first time, so they
+ * need no second phone and put no messages in real conversations.
+ * Results stay in localStorage until cleared, so near and far can be run minutes apart.
+ */
 const TeamTests = (() => {
     const RUNS = 3;
     const MESSAGES = 100;
     const CLIENT_COUNTS = [1, 5, 10, 20];
-    const MESSAGES_PER_CLIENT = 50;
-    const WARM_UP = 5;
+    const MESSAGES_PER_CLIENT = 50;      // same as bench/load.py
+    const WARM_UP = 5;                   // sent first, not counted
     const ACK_TIMEOUT = 5000;
     const MAX_FAILS_IN_A_ROW = 5;
     const RESULTS_KEY = "team_test_results";
@@ -16,6 +25,7 @@ const TeamTests = (() => {
     const round = value => Number(value.toFixed(2));
     const mean = list => list.reduce((sum, value) => sum + value, 0) / list.length;
 
+    // Each finished run is one row: { test, setting, run, rtt, ... }.
     let results = load(RESULTS_KEY, []);
     let running = false;
 
@@ -36,12 +46,17 @@ const TeamTests = (() => {
     }
 
 
+    // =========================
+    // TEST ACCOUNTS
+    // =========================
+
     function randomText(length) {
         const letters = "abcdefghijklmnopqrstuvwxyz0123456789";
         const random = crypto.getRandomValues(new Uint8Array(length));
         return Array.from(random, n => letters[n % letters.length]).join("");
     }
 
+    // The chat leaves these accounts out of the contact list.
     function isTestAccount(username) {
         return /^bench[a-z0-9]{5}\d{2}$/.test(username);
     }
@@ -55,6 +70,8 @@ const TeamTests = (() => {
         return { status: response.status, data: await response.json() };
     }
 
+    // Log in test account number `index`, registering it the first time.
+    // The prefix is random per device, so two phones can test at once.
     async function account(index) {
         let saved = load(ACCOUNTS_KEY, null);
         if (!saved) {
@@ -77,6 +94,11 @@ const TeamTests = (() => {
 
     const twoAccounts = async () => [await account(0), await account(1)];
 
+
+    // =========================
+    // TEST CONNECTIONS
+    // =========================
+    // Both give { username, send(msg) -> time to the ACK in ms, close() }.
 
     function connectA({ username, token }) {
         const scheme = location.protocol === "https:" ? "wss://" : "ws://";
@@ -142,6 +164,7 @@ const TeamTests = (() => {
     }
 
     function connectB({ username, token }) {
+        // The server accepts a POST only while the sender's stream is open.
         const stream = new EventSource(
             "/api/stream?token=" + encodeURIComponent(token)
         );
@@ -183,10 +206,13 @@ const TeamTests = (() => {
         });
     }
 
+    // A client frame header is 2 bytes + 4 mask bytes, and grows with the length.
     function frameHeaderBytes(length) {
         return length < 126 ? 6 : length < 65536 ? 8 : 14;
     }
 
+    // The browser hides its automatic request headers from the page, so the
+    // server counts them on a request shaped like a real message POST.
     async function postHeaderBytes(token, msg) {
         const response = await fetch("/api/request-size", {
             method: "POST",
@@ -203,6 +229,12 @@ const TeamTests = (() => {
     }
 
 
+    // =========================
+    // MEASURING ONE RUN
+    // =========================
+
+    // Send `count` messages one after another and time each one.
+    // makeMessage(i) gives { msg, encryptMs? }.
     async function measure(connection, count, makeMessage, onMessage) {
         const run = { rtt: [], payload: [], encrypt: [], sent: 0, failed: 0 };
         let failsInARow = 0;
@@ -247,6 +279,7 @@ const TeamTests = (() => {
         };
     }
 
+    // Turn a measured run into the row we keep.
     function makeRow(test, setting, runNumber, run, extra = {}) {
         if (!run.rtt.length) throw new Error("No message was acknowledged.");
         return {
@@ -263,12 +296,13 @@ const TeamTests = (() => {
         };
     }
 
+    // Open one sender and an online receiver, measure one run, close both.
     async function oneRun(connect, accounts, makeMessage, onMessage) {
         const receiver = await connectA(accounts[1]);
         let sender;
         try {
             sender = await connect(accounts[0]);
-            await sleep(300);
+            await sleep(300);            // let the connect traffic settle
             const build = makeMessage(receiver.username);
             for (let i = 0; i < WARM_UP; i++) await sender.send(build(0).msg);
             return await measure(sender, MESSAGES, build, onMessage);
@@ -280,9 +314,14 @@ const TeamTests = (() => {
     }
 
 
+    // =========================
+    // THE FOUR TESTS
+    // =========================
+
     async function runProtocols(step) {
         const accounts = await twoAccounts();
         const rows = [];
+        // A and B take turns, so a change in the Wi-Fi affects both equally.
         for (let run = 1; run <= RUNS; run++) {
             for (const name of ["A", "B"]) {
                 const measured = await oneRun(
@@ -343,6 +382,7 @@ const TeamTests = (() => {
                     await sleep(300);
                     const start = performance.now();
                     const parts = await Promise.all(clients.map(client => {
+                        // Each message goes to a random other client.
                         const others = clients.filter(c => c !== client);
                         const targets = others.length ? others : [client];
                         return measure(
@@ -368,7 +408,7 @@ const TeamTests = (() => {
                     }));
                 } finally {
                     clients.forEach(client => client.close());
-                    await sleep(700);
+                    await sleep(700);    // let the server clean up
                 }
             }
         }
@@ -388,6 +428,7 @@ const TeamTests = (() => {
         return rows;
     }
 
+    // `columns` and `cells` give the report's own table, one line per setting.
     const TESTS = {
         protocols: {
             label: "Protocol A vs B",
@@ -430,6 +471,7 @@ const TeamTests = (() => {
         }
     };
 
+    // Average the runs of one setting into one line (null when not run yet).
     function summarize(test, setting) {
         const rows = results.filter(r => r.test === test && r.setting === setting);
         if (!rows.length) return null;
@@ -450,6 +492,10 @@ const TeamTests = (() => {
         };
     }
 
+
+    // =========================
+    // CSV (the team's agreed format; latency = round trip / 2)
+    // =========================
 
     function toCSV(test) {
         const quote = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
@@ -472,6 +518,10 @@ const TeamTests = (() => {
         return ["run,setting,latency_ms,bytes,notes", ...lines].join("\n");
     }
 
+
+    // =========================
+    // USER INTERFACE
+    // =========================
 
     function createUI() {
         const panel = document.createElement("details");
@@ -588,6 +638,7 @@ const TeamTests = (() => {
                     bar.value = done;
                     progress.textContent = text;
                 }, options);
+                // Replace the older results of what was just measured.
                 const measured = new Set(rows.map(row => row.setting));
                 results = results.filter(
                     row => row.test !== key || !measured.has(row.setting)
