@@ -95,7 +95,7 @@ Four phones chat through one laptop server on the same Wi-Fi. The phones run a m
 
 | Metric | Setting | Round trip (ms) | Bytes per message | Finding |
 |---|---|---|---|---|
-| A vs B (100 messages, 3 runs) | WebSocket / POST + SSE | ___ / ___ | ___ / ___ | ___ |
+| A vs B (100 messages, 3 runs) | WebSocket / POST + SSE | 0.79 / 12.67 | ~151.9 / 1459.9 + HTTP headers | A was ~16x faster here (B 11.87 ms slower); min/max RTT 0.4–2.3 ms (A) vs 10.3–24.3 ms (B) |
 | Encrypted vs unencrypted | lock on / off | ___ / ___ | ___ / ___ | ___ |
 | Near vs far from the router | 1 m / other room | ___ / ___ | n/a | ___ |
 
