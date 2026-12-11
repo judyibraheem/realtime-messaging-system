@@ -36,7 +36,7 @@ def test_same_id_twice_is_stored_once():
     second, new2 = storage.save_message(make("m1", body="changed"))
     assert new1 is True and new2 is False
     assert second["seq"] == first["seq"]
-    assert second["body"] == "hi"
+    assert second["body"] == "hi"  # the old row, not the copy
     assert len(storage.get_history("sondos", "ahmed")) == 1
 
 
@@ -45,8 +45,8 @@ def test_seq_counts_per_conversation_in_both_directions():
     storage.save_message(make("m2", sender="ahmed", receiver="sondos"))
     other, _ = storage.save_message(make("m3", receiver="omar"))
     third, _ = storage.save_message(make("m4"))
-    assert third["seq"] == 3
-    assert other["seq"] == 1
+    assert third["seq"] == 3  # m1, m2, m4 share one conversation
+    assert other["seq"] == 1  # a different conversation starts at 1
 
 
 def test_get_after_returns_only_newer_messages_in_order():
@@ -81,12 +81,13 @@ def test_sql_injection_text_is_stored_as_plain_text():
 
 def test_data_survives_reopening_the_database():
     storage.save_message(make("m1"))
+    # every function opens its own connection, so this is a fresh one
     assert storage.get_message("m1")["body"] == "hi"
     assert storage.next_seq("ahmed|sondos") == 2
 
 
 def test_get_peers_lists_every_conversation_partner_once():
-    storage.save_message(make("m1"))
+    storage.save_message(make("m1"))                                   # sondos -> ahmed
     storage.save_message(make("m2", sender="ahmed", receiver="sondos"))
     storage.save_message(make("m3", sender="omar", receiver="sondos"))
     storage.save_message(make("m4", sender="omar", receiver="ahmed"))

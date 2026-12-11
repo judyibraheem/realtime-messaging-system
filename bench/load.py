@@ -46,17 +46,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root
 
 try:
     import websockets
 except ImportError:
     sys.exit("Install the websockets library first:  pip install websockets")
 
-from server.protocol import VERSION  # noqa: E402
+from server.protocol import VERSION  # noqa: E402  (stays in sync with the server)
 
-ACK_TIMEOUT = 5.0
-PASSWORD = "loadtest1"
+ACK_TIMEOUT = 5.0  # seconds to wait for an ACK before counting the message as lost
+PASSWORD = "loadtest1"  # the same for every test account (the server needs 6+ characters)
 CSV_FIELDS = ["run", "setting", "latency_ms", "bytes", "notes"]
 CSV_PATH = Path(__file__).with_name("results_scalability.csv")
 
@@ -95,7 +95,7 @@ async def get_tokens(base, names):
     for name in names:
         credentials = {"username": name, "password": PASSWORD}
         status, body = await asyncio.to_thread(post_json, f"{http}/api/register", credentials)
-        if status not in (200, 201, 409):
+        if status not in (200, 201, 409):  # 409 = the account exists from an earlier run
             sys.exit(f"Could not register {name}: HTTP {status} {body}")
         status, body = await asyncio.to_thread(post_json, f"{http}/api/login", credentials)
         if status != 200 or "token" not in body:
@@ -135,7 +135,7 @@ async def read_frames(ws, pending):
             if waiter is not None and not waiter.done():
                 waiter.set_result((kind, size))
     except Exception:
-        pass
+        pass  # connection closed: messages still in flight time out in the sender
 
 
 async def send_messages(ws, pending, name, targets, count):
@@ -163,13 +163,13 @@ async def send_messages(ws, pending, name, targets, count):
         try:
             await ws.send(frame)
         except Exception:
-            errors += count - i
+            errors += count - i  # connection is gone: the rest cannot be sent
             break
         try:
             kind, ack_size = await asyncio.wait_for(waiter, ACK_TIMEOUT)
         except asyncio.TimeoutError:
             pending.pop(msg_id, None)
-            if i == 0:
+            if i == 0:  # not even the first message was acknowledged: give up early
                 errors += count
                 break
             errors += 1
@@ -193,7 +193,7 @@ async def run_once(base, tokens, n_clients, count, run_no):
         asyncio.create_task(read_frames(ws, pending))
         for ws, pending in zip(sockets, pendings)
     ]
-    await asyncio.sleep(0.3)
+    await asyncio.sleep(0.3)  # let the PRESENCE messages of the connects settle
 
     started = time.perf_counter()
     results = await asyncio.gather(
@@ -208,7 +208,7 @@ async def run_once(base, tokens, n_clients, count, run_no):
         await ws.close()
     for task in readers:
         task.cancel()
-    await asyncio.sleep(0.7)
+    await asyncio.sleep(0.7)  # give the server time to clean up the connections
 
     rtts = [r for result in results for r in result[0]]
     sizes = [s for result in results for s in result[1]]

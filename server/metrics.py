@@ -11,7 +11,7 @@ from collections import deque
 
 from fastapi import APIRouter
 
-from server.connection_manager import manager
+from server.connection_manager import manager  #Creates an API router for the metrics endpoint.
 
 router = APIRouter()
 
@@ -20,6 +20,7 @@ class Metrics:
 
     def __init__(self):
         """Initialize counters and timestamps for metrics collection."""
+        # Total counters for each protocol
         self.messages = {"A": 0, "B": 0}
         self.bytes_in = {"A": 0, "B": 0}
         self.bytes_out = {"A": 0, "B": 0}
@@ -29,6 +30,7 @@ class Metrics:
         self.connects = 0
         self.disconnects = 0
 
+        # Store recent events (timestamp, bytes)
         self.message_times = deque(maxlen=1000)
         self.byte_times = deque(maxlen=1000)
 
@@ -96,7 +98,7 @@ class Metrics:
 
         for protocol in manager.protocol.values():
             if protocol in connections:
-                connections[protocol] += 1
+                connections[protocol] += 1  #currently connected clients per protocol
 
         stats = {
             "messages": self.messages,
@@ -115,9 +117,11 @@ class Metrics:
         return stats
 
 
+# One shared metrics object
 metrics = Metrics()
 
 
+#This creates an HTTP GET endpoint.
 @router.get("/metrics") 
 async def get_metrics():
     """

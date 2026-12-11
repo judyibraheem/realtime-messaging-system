@@ -19,9 +19,13 @@ from server.protocol import VERSION, validate, make_error
 
 router = APIRouter(tags=["WebSocket"])
 
+# Application close code (4000-4999 are free for apps): "you were replaced".
 REPLACED_CLOSE_CODE = 4000
 
 
+# =========================
+# WEBSOCKET SENDER
+# =========================
 
 class WebSocketSender:
 
@@ -52,6 +56,9 @@ class WebSocketSender:
         )
 
 
+# =========================
+# PROCESS VALID MESSAGE
+# =========================
 
 async def process_client_message(user, sender, msg):
 
@@ -59,6 +66,8 @@ async def process_client_message(user, sender, msg):
 
     if message_type == "MSG":
 
+        # Member 3 handles storage, deduplication,
+        # sequence numbers and message forwarding.
 
         response = await handle_incoming(msg, user)
 
@@ -66,6 +75,7 @@ async def process_client_message(user, sender, msg):
 
     elif message_type == "SYNC":
 
+        # Retrieve messages missed while offline.
 
         messages = await handle_sync(
             user,
@@ -77,6 +87,9 @@ async def process_client_message(user, sender, msg):
             await sender.send(message)
 
 
+# =========================
+# WEBSOCKET ENDPOINT
+# =========================
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -85,6 +98,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     user = verify_token(token) if token else None
 
+    # Reject invalid authentication.
 
     if user is None:
 
@@ -98,6 +112,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
         return
 
+    # If this user is already online (for example a phone back from
+    # airplane mode whose old socket the server has not noticed is dead),
+    # manager.connect() closes the old connection and keeps this one.
 
     await websocket.accept()
 
@@ -113,6 +130,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
         metrics.record("connect", "A")
 
+        # Send existing online users.
 
         for other in list(manager.online):
 
@@ -129,6 +147,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "online": True
                 })
 
+        # =========================
+        # RECEIVE MESSAGES
+        # =========================
 
         while True:
 
@@ -187,6 +208,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
             message_type = msg.get("type")
 
+            # =========================
+            # SYNCHRONIZATION
+            # =========================
 
             if message_type == "SYNC":
 
@@ -211,6 +235,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 continue
 
+            # =========================
+            # CHAT MESSAGE
+            # =========================
 
             if message_type != "MSG":
 
@@ -223,6 +250,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 continue
 
+            # Use the same validation as Protocol B.
+            # Supports plaintext and encrypted bodies.
 
             validated_msg, reason = validate(raw)
 
@@ -248,6 +277,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
     except RuntimeError:
 
+        # Starlette raises this when we read from a socket that the
+        # manager already closed because the user connected again.
 
         if manager.online.get(user) is sender:
 
@@ -255,6 +286,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     finally:
 
+        # An old socket must not disconnect a newer one.
 
         if manager.online.get(user) is sender:
 

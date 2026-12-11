@@ -70,7 +70,7 @@ def test_resend_of_same_id_gives_same_ack_and_no_second_forward():
     first = run(delivery.handle_incoming(msg("m1"), "sondos"))
     second = run(delivery.handle_incoming(msg("m1"), "sondos"))
     assert second == first
-    assert len(ahmed.received) == 1
+    assert len(ahmed.received) == 1  # forwarded once only
     assert len(storage.get_history("sondos", "ahmed")) == 1
 
 
@@ -78,7 +78,7 @@ def test_offline_receiver_message_waits_and_is_not_an_error():
     sondos = connect("sondos")
     ack = run(delivery.handle_incoming(msg("m1"), "sondos"))
     assert ack["type"] == "ACK"
-    assert sondos.received == []
+    assert sondos.received == []  # no "user offline" error back to the sender
     missed = run(delivery.handle_sync("ahmed", {}))
     assert [m["id"] for m in missed] == ["m1"]
 
@@ -111,7 +111,7 @@ def test_a_dead_receiver_does_not_break_the_sender():
     manager.online["ahmed"] = Dead()
     manager.protocol["ahmed"] = "A"
     ack = run(delivery.handle_incoming(msg("m1"), "sondos"))
-    assert ack["type"] == "ACK"
+    assert ack["type"] == "ACK"  # stored anyway, ahmed gets it through sync
 
 
 def test_sync_returns_only_newer_messages_in_seq_order():
@@ -133,4 +133,4 @@ def test_sync_ignores_garbage_input():
     run(delivery.handle_incoming(msg("m1"), "sondos"))
     for bad in (None, [], "text", {"a": 1}, {"sondos": "5"}, {"sondos": -3}, {1: 2}):
         result = run(delivery.handle_sync("ahmed", bad))
-        assert [m["id"] for m in result] == ["m1"]
+        assert [m["id"] for m in result] == ["m1"]  # treated as "nothing seen"

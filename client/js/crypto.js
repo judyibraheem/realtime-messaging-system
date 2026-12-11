@@ -1,6 +1,7 @@
 
 const Crypto = {
 
+    // Convert bytes to Base64.
 
     encodeBase64(bytes) {
 
@@ -15,6 +16,7 @@ const Crypto = {
     },
 
 
+    // Convert Base64 to bytes.
 
     decodeBase64(text) {
 
@@ -27,6 +29,7 @@ const Crypto = {
     },
 
 
+    // Derive a 32-byte encryption key.
 
     deriveKey(passphrase) {
 
@@ -38,6 +41,7 @@ const Crypto = {
     },
 
 
+    // Encrypt plaintext.
 
     encrypt(text, passphrase) {
 
@@ -72,6 +76,7 @@ const Crypto = {
     },
 
 
+    // Decrypt ciphertext.
 
     decrypt(body, nonce, passphrase) {
 

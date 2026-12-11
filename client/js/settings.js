@@ -1,9 +1,14 @@
+/* settings.js - Username and protocol choice (A = WebSocket, B = HTTP POST + SSE).
+ * Saved in localStorage so the phone remembers them next visit.
+ * Contract: Settings.username(), Settings.protocol() -> "A" or "B".
+ * Depends on: WSClient (M1) and SSEClient (M2, sse_client.js). */
 const Settings = (() => {
   const KEY_USER = "chat.username";
   const KEY_PROTO = "chat.protocol";
-  const NAME_RULE = /^[A-Za-z0-9]{3,20}$/;
-  let active = null;
+  const NAME_RULE = /^[A-Za-z0-9]{3,20}$/; // same rule as docs/protocol.md (M4)
+  let active = null; // the client that is currently connected
 
+  /** Read from localStorage; it can throw (private mode, blocked), so never trust it. */
   function read(key) {
     try {
       return localStorage.getItem(key);
@@ -20,18 +25,22 @@ const Settings = (() => {
     }
   }
 
+  /** The saved username, or "" if none. */
   function username() {
     return read(KEY_USER) || "";
   }
 
+  /** The saved protocol: "A" or "B" (defaults to "A"). */
   function protocol() {
     return read(KEY_PROTO) === "B" ? "B" : "A";
   }
 
+  /** The client object matching the chosen protocol. */
   function client() {
     return protocol() === "B" ? SSEClient : WSClient;
   }
 
+  /** Build the form or the summary bar inside the container element. */
   function render(container, onStart) {
     container.innerHTML = "";
     if (NAME_RULE.test(username())) {
@@ -41,6 +50,7 @@ const Settings = (() => {
     }
   }
 
+  /** First screen: username box and an A / B choice. */
   function renderForm(container, onStart) {
     const form = document.createElement("div");
     form.className = "settings-form";
@@ -69,6 +79,7 @@ const Settings = (() => {
     });
   }
 
+  /** After login: a small bar showing who you are, with a Change button. */
   function renderBar(container, onStart) {
     const bar = document.createElement("div");
     bar.className = "settings-bar";
@@ -77,18 +88,20 @@ const Settings = (() => {
     container.append(bar);
 
     bar.querySelector("#set-change").addEventListener("click", () => {
-      if (active && active.close) active.close();
+      if (active && active.close) active.close(); // drop the old connection first
       active = null;
       renderForm(container, onStart);
     });
   }
 
+  /** Connect with the chosen client and show the summary bar. */
   function start(container, onStart) {
     active = client();
     onStart(username(), active);
     render(container, onStart);
   }
 
+  /** Call once on page load. onStart(username, client) should call client.connect(...). */
   function init(container, onStart) {
     if (NAME_RULE.test(username())) {
       start(container, onStart);

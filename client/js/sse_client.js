@@ -1,4 +1,19 @@
 
+/*
+ * sse_client.js - Protocol B
+ *
+ * EventSource receives messages.
+ * HTTP POST sends messages.
+ *
+ * Supports:
+ * - Authentication
+ * - Automatic retries
+ * - Sequence tracking
+ * - Synchronization
+ * - Duplicate prevention
+ * - Encryption metadata
+ * - Performance benchmarking
+ */
 
 const SSEClient = (() => {
 
@@ -19,6 +34,9 @@ const SSEClient = (() => {
         : { online() {}, offline() {} };
 
 
+    // =========================
+    // LOAD SYNCHRONIZATION STATE
+    // =========================
 
     function loadSyncState(currentUsername) {
 
@@ -63,6 +81,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // SAVE SYNCHRONIZATION STATE
+    // =========================
 
     function saveSyncState() {
 
@@ -80,6 +101,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // RECORD SEQUENCE NUMBER
+    // =========================
 
     function markSequence(peer, seq) {
 
@@ -90,6 +114,7 @@ const SSEClient = (() => {
 
         const last = lastSeqByPeer[peer] || 0;
 
+        // Ignore already processed sequences.
 
         if (seq <= last) {
 
@@ -109,6 +134,7 @@ const SSEClient = (() => {
 
         let next = last;
 
+        // Advance without skipping missing messages.
 
         while (seen.has(next + 1)) {
 
@@ -128,6 +154,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // REMEMBER MESSAGE SEQUENCE
+    // =========================
 
     function rememberSequence(msg) {
 
@@ -147,6 +176,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // CONNECT TO SSE STREAM
+    // =========================
 
     function connect(token, onMessage, currentUsername) {
 
@@ -184,6 +216,7 @@ const SSEClient = (() => {
 
             status.offline();
 
+            // EventSource normally reconnects automatically.
 
             if (
                 source &&
@@ -205,6 +238,7 @@ const SSEClient = (() => {
         };
 
 
+        // Listen for server event types.
 
         for (const type of ["MSG", "PRESENCE", "ERROR"]) {
 
@@ -214,6 +248,7 @@ const SSEClient = (() => {
 
                     const msg = JSON.parse(event.data);
 
+                    // Ignore duplicate messages.
 
                     if (msg.type === "MSG") {
 
@@ -225,6 +260,8 @@ const SSEClient = (() => {
                         }
                     }
 
+                    // Encryption metadata is preserved.
+                    // Decryption happens in ChatView.
 
                     handler(msg);
 
@@ -240,6 +277,9 @@ const SSEClient = (() => {
         }
 
 
+        // The same account connected again somewhere else (another tab
+        // or device). Stop here instead of letting EventSource reconnect,
+        // or the two connections would keep replacing each other.
 
         const replacedSource = source;
 
@@ -254,6 +294,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // SEND MESSAGE WITH RETRIES
+    // =========================
 
     async function send(
         to,
@@ -263,6 +306,8 @@ const SSEClient = (() => {
         nonce = null
     ) {
 
+        // Create the message once.
+        // Retries reuse the same ID and ciphertext.
 
         const msg = Protocol.makeMsg(
             to,
@@ -328,6 +373,7 @@ const SSEClient = (() => {
                     );
                 }
 
+                // Record the stored sequence number.
 
                 if (user === token) {
 
@@ -355,6 +401,7 @@ const SSEClient = (() => {
                     );
                 }
 
+                // Retry using the same message.
 
                 await new Promise(resolve =>
                     setTimeout(resolve, 1000)
@@ -368,6 +415,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // BENCHMARK MESSAGE
+    // =========================
 
     async function sendBenchmark(
         to,
@@ -468,6 +518,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // CLOSE SSE CONNECTION
+    // =========================
 
     function close() {
 
@@ -484,6 +537,9 @@ const SSEClient = (() => {
     }
 
 
+    // =========================
+    // PUBLIC INTERFACE
+    // =========================
 
     return {
 

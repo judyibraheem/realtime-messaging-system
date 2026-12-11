@@ -21,6 +21,9 @@ VERSION = 1
 
 MAX_BODY_LENGTH = 2000
 
+# Maximum encrypted size for 2000 Unicode code points.
+# 8000 UTF-8 bytes + 16 secretbox authentication bytes,
+# followed by Base64 encoding.
 
 MAX_ENCRYPTED_BODY_LENGTH = 10688
 
@@ -29,6 +32,9 @@ MAX_ENCRYPTED_BYTES = 8016
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9]{3,20}$")
 
 
+# =========================
+# VALIDATE USERNAME
+# =========================
 
 def valid_username(username):
 
@@ -40,6 +46,9 @@ def valid_username(username):
     )
 
 
+# =========================
+# CREATE MESSAGE
+# =========================
 
 def make_msg(
     message_id,
@@ -83,6 +92,9 @@ def make_msg(
     return message
 
 
+# =========================
+# CREATE PRESENCE MESSAGE
+# =========================
 
 def make_presence(user=None, online=None, users=None):
 
@@ -108,6 +120,9 @@ def make_presence(user=None, online=None, users=None):
     return message
 
 
+# =========================
+# CREATE ERROR MESSAGE
+# =========================
 
 def make_error(reason, ref_id=None):
 
@@ -125,6 +140,9 @@ def make_error(reason, ref_id=None):
     }
 
 
+# =========================
+# VALIDATE MESSAGE BODY
+# =========================
 
 def validate_body(message):
 
@@ -151,6 +169,7 @@ def validate_body(message):
 
         return "invalid encryption flag"
 
+    # Normal plaintext message.
 
     if not enc:
 
@@ -164,6 +183,7 @@ def validate_body(message):
 
         return None
 
+    # Encrypted message.
 
     if len(body) > MAX_ENCRYPTED_BODY_LENGTH:
 
@@ -175,6 +195,7 @@ def validate_body(message):
 
         return "missing encryption nonce"
 
+    # A 24-byte nonce becomes 32 Base64 characters.
 
     if len(nonce) != 32:
 
@@ -196,6 +217,8 @@ def validate_body(message):
 
             return "invalid nonce length"
 
+        # Secretbox includes 16 authentication bytes.
+        # Require at least one byte of encrypted content.
 
         if len(encrypted_bytes) <= 16:
 
@@ -212,6 +235,9 @@ def validate_body(message):
     return None
 
 
+# =========================
+# VALIDATE INCOMING MESSAGE
+# =========================
 
 def validate(raw_text):
 
@@ -225,6 +251,7 @@ def validate(raw_text):
     Malformed input must not crash the server.
     """
 
+    # STEP 1: Decode JSON safely.
 
     try:
 
@@ -234,11 +261,13 @@ def validate(raw_text):
 
         return None, "bad JSON"
 
+    # STEP 2: Require a JSON object.
 
     if not isinstance(message, dict):
 
         return None, "message must be a JSON object"
 
+    # STEP 3: Check protocol version.
 
     if (
         type(message.get("v")) is not int
@@ -247,6 +276,7 @@ def validate(raw_text):
 
         return None, "unsupported version"
 
+    # STEP 4: Check message type.
 
     message_type = message.get("type")
 
@@ -259,6 +289,9 @@ def validate(raw_text):
 
         return None, "unknown type"
 
+    # =========================
+    # STEP 5: VALIDATE HELLO
+    # =========================
 
     if message_type == "HELLO":
 
@@ -270,6 +303,9 @@ def validate(raw_text):
 
             return None, "invalid username"
 
+    # =========================
+    # STEP 6: VALIDATE MSG
+    # =========================
 
     elif message_type == "MSG":
 
@@ -297,6 +333,8 @@ def validate(raw_text):
 
             return None, "invalid recipient"
 
+        # M1.5 / M1.6:
+        # Validate plaintext or encrypted body.
 
         reason = validate_body(message)
 
@@ -308,9 +346,13 @@ def validate(raw_text):
 
             return None, "invalid timestamp"
 
+        # Sender identity must come from authentication.
 
         message.pop("from", None)
 
+    # =========================
+    # STEP 7: VALIDATE PRESENCE
+    # =========================
 
     elif message_type == "PRESENCE":
 
@@ -346,6 +388,9 @@ def validate(raw_text):
 
                 return None, "invalid online status"
 
+    # =========================
+    # STEP 8: VALIDATE ERROR
+    # =========================
 
     elif message_type == "ERROR":
 
